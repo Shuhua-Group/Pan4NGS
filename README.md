@@ -79,14 +79,14 @@ PanGenie retains the native graph-panel VCF, which may contain SNVs, indels and 
 
 For troubleshooting and complete usage instructions, see the **[Pan4NGS user guide](docs/USER_MANUAL.md)**.
 
-## Project information
+## Citation
 
-Full-scale HG002 validation is pending the resource release. Software version **0.3.0** is retained; record the exact Git commit for each run ([change log](CHANGELOG.md)).
+If you use Pan4NGS, please cite the software and record the exact Git commit used:
 
-Software checks and remaining validation requirements are listed in [validation status](docs/VALIDATION.md).
+> Pan4NGS contributors. *Pan4NGS*, version 0.3.0. Software.
 
-Licensed under [MIT](LICENSE). Software citation metadata are provided in [CITATION.cff](CITATION.cff).
+Machine-readable citation information is available in [CITATION.cff](CITATION.cff). The code is distributed under the [MIT license](LICENSE).
 
-The earlier [CPC-graph-based-NGS-pipeline](https://github.com/Shuhua-Group/CPC-graph-based-NGS-pipeline) repository contains the legacy Snakemake alpha workflow. Pan4NGS is the Nextflow implementation maintained here.
+## Contact
 
-Developer checks and reproducibility notes are included in the [user guide](docs/USER_MANUAL.md#workflow-and-additional-settings).
+Correspondence and requests for materials should be addressed to **Prof. Shuhua Xu** ([xushua@fudan.edu.cn](mailto:xushua@fudan.edu.cn)). For technical questions and bug reports, please contact **Dr. Xia Tang** ([tangxia@fudan.edu.cn](mailto:tangxia@fudan.edu.cn)).

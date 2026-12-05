@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "Please cite the Pan4NGS software snapshot used in your analysis. A manuscript DOI has not been assigned in this record."
+message: "If you use Pan4NGS, please cite this software and record the exact Git commit used."
 title: "Pan4NGS"
 type: software
 version: "0.3.0"
