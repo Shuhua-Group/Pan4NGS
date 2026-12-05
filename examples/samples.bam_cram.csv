@@ -1,0 +1,3 @@
+sample,sex,fastq_1,fastq_2,alignment
+HG002,auto,,,/absolute/reads/HG002.bam
+HG003,auto,,,/absolute/reads/HG003.cram

@@ -1,0 +1,286 @@
+# Pan4NGS user guide
+
+Pan4NGS is a Nextflow DSL2 pipeline for germline SNV/Indel calling and genotyping of SVs and CNVs represented in the CHM13v2-anchored CPC2 pangenome. Starting from paired-end FASTQ or GRCh38-aligned BAM/CRAM read sources, it builds sample-specific pangenome graphs, calls SNVs and indels with DeepVariant, and genotypes graph-represented SVs and CNVs with PanGenie, reporting variants in CHM13v2 coordinates.
+
+**Version:** 0.3.0 pre-release · **Platform:** Linux
+
+For your first run, start with one sample and follow steps 1–5. You will create two files: `resources.json` (reference and software paths) and `samples.csv` (your reads).
+
+## Before you start
+
+You need:
+
+- A Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17, Python ≥3.9, Bash, gzip, GNU `split` and `pigz`.
+- Singularity or Apptainer, with the tool images listed in [the resource template](../examples/resources.json).
+- A matching **CHM13v2 resource set**: reference FASTA, cleaned reference FASTA, pangenome GBZ, haplotype index and PAR BED.
+- Paired-end FASTQ files, or GRCh38-aligned BAM/CRAM files from which paired reads can be extracted.
+
+Reference data, container images and sequencing reads are supplied separately. The example paths are placeholders. If you do not yet have the CHM13 graph and matching references, obtain them from your project administrator before starting; this repository does not currently include a resource download/build recipe.
+
+The default request is **24 CPUs and 160 GB RAM per task**. Confirm that your cluster allows these requests. A local server must have capacity for concurrently running tasks as well as enough disk space for reads, alignments and work files.
+
+## 1. Get Pan4NGS
+
+```bash
+git clone https://github.com/Shuhua-Group/Pan4NGS.git
+cd Pan4NGS
+chmod +x bin/pan4ngs-stage bin/run-snv-indel bin/run-sv
+```
+
+Run the remaining commands from this directory. If cloning a private repository fails, sign in to GitHub with an account that has access.
+
+Check the programs available on the machine where you launch the workflow:
+
+```bash
+nextflow -version
+java -version
+python3 --version
+singularity --version
+```
+
+If you use Apptainer, run `apptainer --version` instead of the last command and set `runtime` to `apptainer` in step 2. The same container runtime must be available on the compute nodes.
+
+## 2. Point Pan4NGS to your references and tools
+
+Copy **one** template, according to your input:
+
+```bash
+# FASTQ or BAM input
+cp examples/resources.json resources.json
+```
+
+For a run containing CRAM files, use this template instead:
+
+```bash
+cp examples/resources.bam_cram.json resources.json
+```
+
+Open `resources.json` in a text editor. Replace every `/absolute/...` placeholder with an existing absolute path on your server. Keep JSON strings in double quotes and do not add comments or trailing commas.
+
+| Setting | What to provide |
+|---|---|
+| `ref` | CHM13v2 FASTA, plus matching `.fai` and `.dict` files. For `chm13v2.0.fa`, provide `chm13v2.0.fa.fai` and `chm13v2.0.dict`. |
+| `ref_clean` | Cleaned CHM13v2 FASTA with the same coordinates, plus its `.fai`. |
+| `graph_gbz`, `graph_hapl` | GBZ and haplotype index from the same graph resource set. |
+| `par_bed` | PAR intervals in CHM13v2 coordinates. |
+| `input_cram_ref` | For CRAM: the exact GRCh38 FASTA used to encode the file, plus its `.fai`. For FASTQ/BAM-only runs: `null`. |
+| `runtime` | `singularity` or `apptainer`. |
+| `images` | Existing SIF image paths for every tool listed in the template. |
+| `bind` | Comma-separated directories containing your references, graph and reads, for example `/data/reference,/data/graph,/data/reads`. |
+
+For your first run, keep the other settings from the template **if they match your resource set**. In particular, `path_prefix` must match the graph's reference paths (the supplied example uses `CHM13#0#`), and chromosome names must match the FASTA and graph. Ask the resource provider to confirm these settings if you are unsure.
+
+The GATK3 image must contain `/usr/GenomeAnalysisTK.jar`. The DeepVariant image must contain `/opt/deepvariant/bin/run_deepvariant` and support `--haploid_contigs` and `--par_regions_bed`.
+
+Check JSON syntax after editing:
+
+```bash
+python3 -m json.tool resources.json > /dev/null
+```
+
+No output means the JSON syntax is valid. File existence and tool compatibility still need to be checked. All configured reference and image paths must exist, including entries for tools used by the other branch.
+
+**Coordinate rule:** Pan4NGS generates CHM13v2-coordinate results. GRCh38 BAM/CRAM inputs supply reads that are extracted and remapped to the graph.
+
+## 3. List your sample and read files
+
+Create `samples.csv` using the example for your input. Replace the example paths with your actual file paths and use one row per sample.
+
+### Paired-end FASTQ
+
+```csv
+sample,sex,fastq_1,fastq_2,alignment
+HG002,auto,/data/reads/HG002.R1.fastq.gz,/data/reads/HG002.R2.fastq.gz,
+```
+
+Keep the final comma: the `alignment` column is empty. For multiple lanes, list R1 files and matching R2 files in the same order, separated by semicolons:
+
+```csv
+sample,sex,fastq_1,fastq_2,alignment
+HG002,auto,/data/L1.R1.fastq.gz;/data/L2.R1.fastq.gz,/data/L1.R2.fastq.gz;/data/L2.R2.fastq.gz,
+```
+
+### BAM or CRAM
+
+```csv
+sample,sex,fastq_1,fastq_2,alignment
+HG002,auto,,,/data/alignments/HG002.GRCh38.bam
+```
+
+For CRAM, replace the BAM path with your `.cram` path and configure `input_cram_ref` in step 2. BAM and CRAM can be listed together in one run.
+
+Keep the header exactly as shown. Use unique sample names containing letters, numbers, underscores, hyphens or periods, starting with a letter or number. Leave `sex` as `auto`: the SNV/Indel branch computes its own sex-routing label. Use a separate run for FASTQ inputs and BAM/CRAM inputs.
+
+## 4. Choose a workflow and run it
+
+Choose the command for your input and analysis. These examples submit tasks to **Slurm**. On a single Linux server, replace `-profile slurm` with `-profile local`.
+
+### SNV/Indel calling from FASTQ
+
+```bash
+nextflow run main.nf \
+  --variant_type snv_indel --input_type fastq \
+  --input samples.csv --resources resources.json \
+  --outdir results/snv_indel \
+  -work-dir work -profile slurm -resume
+```
+
+### SNV/Indel calling from BAM/CRAM
+
+```bash
+nextflow run main.nf \
+  --variant_type snv_indel --input_type bam_cram \
+  --input samples.csv --resources resources.json \
+  --outdir results/snv_indel \
+  -work-dir work -profile slurm -resume
+```
+
+### PanGenie genotyping from FASTQ
+
+```bash
+nextflow run main.nf \
+  --variant_type sv --input_type fastq \
+  --input samples.csv --resources resources.json \
+  --outdir results/pangenie \
+  -work-dir work -profile slurm -resume
+```
+
+### PanGenie genotyping from BAM/CRAM
+
+```bash
+nextflow run main.nf \
+  --variant_type sv --input_type bam_cram \
+  --input samples.csv --resources resources.json \
+  --outdir results/pangenie \
+  -work-dir work -profile slurm -resume
+```
+
+The `sv` option selects PanGenie graph-panel genotyping, including SVs and CNVs represented in the CPC2-derived panel. Its native VCF can also contain panel SNVs and indels. CNV genotyping here refers to graph-represented variant alleles; the workflow does not independently estimate absolute copy number.
+
+If your cluster requires a partition or account, create `site.config` with your own values:
+
+```groovy
+process {
+    queue = 'YOUR_PARTITION'
+    clusterOptions = '--account=YOUR_ACCOUNT'
+}
+```
+
+Add `-c site.config` to your command. Omit settings your cluster does not require. Keep the launch session running, or use your site's usual persistent-session or batch-submission method.
+
+## 5. Find your results
+
+Wait for Nextflow to finish successfully, then check the output for your sample. For the example commands above:
+
+| Analysis | Main result |
+|---|---|
+| SNV/Indel | `results/snv_indel/182.dv_post_process/HG002.WGS.final.vcf.gz` and `.tbi` |
+| PanGenie | `results/pangenie/210.pangenie/HG002_genotyping.vcf` |
+
+Replace `HG002` with the sample name in your CSV. Each run also writes execution reports, a timeline and task trace under `<outdir>/pipeline_info/`. Successful task completion confirms execution; assess the variants using your study's validation procedure.
+
+The PanGenie file retains the native multiallelic genotyping output. If your downstream analysis needs compressed/indexed, normalized or size-filtered variants, create those as separate derived files.
+
+**Keep `work/` while you need to resume the run.** Published combined FASTQs and chunks are symlinks into work storage. If you need to retain them after cleanup, copy them to permanent storage with symlinks dereferenced first.
+
+## If a run stops
+
+Fix the reported problem, then rerun the same launch command with `-resume`, keeping the same work directory. Nextflow can reuse eligible completed tasks.
+
+| What you see | What to check |
+|---|---|
+| `nextflow: command not found` | Activate the environment containing Nextflow. |
+| `Permission denied` for `pan4ngs-stage` | Run the `chmod +x` command in step 1. |
+| Missing or invalid `variant_type` / `input_type` | Copy both selection options from the matching command in step 4. |
+| Missing file or resource setting | Check `resources.json` and the CSV for placeholders, spelling and absolute paths. |
+| FASTQ/alignment input mismatch | FASTQ rows need R1/R2 and an empty alignment field; BAM/CRAM rows need empty R1/R2 fields. |
+| Unequal lane counts | Supply one matching R2 file for each R1 file, in the same order. |
+| CRAM decoding error | Confirm the exact encoding FASTA and its `.fai`; a different GRCh38 FASTA may not work. |
+| Container cannot access a file | Check `runtime`, image paths, directory permissions and `bind` on compute nodes. |
+| Slurm job rejected or pending | Check partition, account, CPU/memory limits and available capacity. |
+| Task failed or was killed | Read `.nextflow.log` and the failed task's `.command.err` / `.command.log` in the work directory; check memory and disk space. |
+
+When asking for help, include your Pan4NGS commit/tag, launch command, software versions and relevant error text. Remove private sample identifiers and credentials before sharing logs.
+
+## Optional: use public HG002 reads
+
+These paired Illumina NovaSeq PCR-free 30× WGS FASTQs provide a full-size example. Together they are approximately **52.3 GB compressed**; allow additional space for combined reads, chunks, alignments and Nextflow work files.
+
+```bash
+mkdir -p inputs/HG002
+wget -c -P inputs/HG002 https://storage.googleapis.com/brain-genomics-public/research/sequencing/fastq/novaseq/wgs_pcr_free/30x/HG002.novaseq.pcr-free.30x.R1.fastq.gz
+wget -c -P inputs/HG002 https://storage.googleapis.com/brain-genomics-public/research/sequencing/fastq/novaseq/wgs_pcr_free/30x/HG002.novaseq.pcr-free.30x.R2.fastq.gz
+```
+
+Put the absolute paths to these two files into the FASTQ sample sheet in step 3. You still need the references and tool images from step 2.
+
+## Workflow and additional settings
+
+![Pan4NGS workflow](images/pan4ngs-workflow.svg)
+
+The diagram shows data dependencies. PanGenie uses the personalized graph and paired reads. In the current implementation, Nextflow also completes the index-building and MAP stages before graph deconstruction in the `sv` branch; these alignment outputs are not inputs to PanGenie genotyping.
+
+Both branches use the same personalized graph preparation:
+
+1. **Count read k-mers.** KMC counts k-mers from each sample’s combined paired-end reads and exports a KFF file. The default k-mer length is 29.
+2. **Select CPC2 haplotypes.** `vg haplotypes` uses the sample KFF together with the CPC2 GBZ and matching haplotype index, with `--include-reference` and `--diploid-sampling`, to produce a sample-specific GBZ. This personalizes an existing CPC2 graph rather than assembling a new graph from reads.
+3. **Build mapping indices.** `vg index` creates the distance index (`.dist`), and `vg minimizer` creates the minimizer index (`.min`) for that GBZ.
+4. **Map the reads.** `vg giraffe` maps paired-read chunks to the personalized graph; the chunk GAMs are concatenated.
+
+The SNV/Indel branch continues with surjection, per-chromosome alignment processing and DeepVariant. The PanGenie branch derives a variant panel from the personalized GBZ and genotypes the combined reads.
+
+<details>
+<summary>CPU, memory and resource defaults</summary>
+
+Tasks request 24 CPUs and 160 GB by default. Override scheduler requests by adding `--process_cpus 24 --process_memory '160 GB'` to the launch command, or use process-specific settings in a site configuration.
+
+Most threaded tools follow the requested CPU count. Chunk compression uses 4 threads, PanGenie indexing uses 16, and PanGenie genotyping uses fixed `-t 24 -j 24` settings. Keep at least 24 allocated CPUs for PanGenie unless you also revise its tool settings. The memory option changes the task's scheduler request; KMC has its own `kmc_ram` setting.
+
+Other template defaults include 20,000,000 read pairs per chunk, k-mer length 29, KMC RAM setting 64 and realignment target expansion of 160 bases. `exclude_graph_sample: "GRCh38"` removes that graph sample during panel preparation; it does not choose the output assembly.
+
+</details>
+
+<details>
+<summary>Sex-chromosome processing</summary>
+
+The SNV/Indel branch derives a routing label from mapped chrX/chrY read counts. With both counts positive, it rounds chrY/chrX to three decimal places and labels the sample `male` if the rounded value exceeds 0.02; otherwise the label is `female`.
+
+The male route calls chrX and chrY with haploid-contig and PAR settings, then applies strict-haploid filtering and genotype rewriting to both chromosomes. The female route calls diploid chrX and omits chrY. Check that this routing and ploidy treatment suit your samples and study.
+
+</details>
+
+<details>
+<summary>Intermediate outputs</summary>
+
+Paths below are relative to `--outdir`.
+
+| Directory | Contents |
+|---|---|
+| `110.fastq_prep/<sample>/` or `111.cram_prep/<sample>/` | Combined FASTQs and chunks (symlinks to work storage) |
+| `120.kmc/` | K-mer KFF files |
+| `130.haplotype/` | Personalized GBZ, distance and minimizer indices |
+| `140.giraffe/` | Merged GAM alignments |
+| `150.surject/` | Sorted surjected BAM and index |
+| `155.sex_detect/` | Computed sex-routing labels |
+| `170.abra2/` | Realigned chromosome BAMs |
+| `180.dv_autosomes/` | Autosomal and chrM VCF/gVCF files |
+| `181.dv_sex_chr/` | Sex-chromosome VCF/gVCF files |
+| `182.dv_post_process/` | Final SNV/Indel VCF and index |
+| `200.vg_genotype/` | Graph VCF and PanGenie input panel |
+| `210.pangenie/` | Native PanGenie VCF |
+
+</details>
+
+<details>
+<summary>Developer checks and reproducibility</summary>
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 tests/check_input_modes.py --nextflow nextflow --output /tmp/pan4ngs-stub-tests
+```
+
+The integration-test output directory must not already exist. These checks exercise command contracts and stub workflow routing; they do not run a biological benchmark.
+
+For reproducible analyses, save the source commit/tag, reference and container checksums, software versions, resource JSON, sample sheet, site configuration, launch command and execution reports.
+
+</details>

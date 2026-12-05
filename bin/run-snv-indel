@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+exec nextflow run "$root/main.nf" -params-file "$root/conf/snv_indel.json" "$@"

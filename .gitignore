@@ -1,0 +1,10 @@
+.nextflow*
+work/
+results/
+__pycache__/
+*.pyc
+audit_*/
+revisions/
+dist/
+Pan4NGS_v*_User_Manual_EN.md
+.DS_Store

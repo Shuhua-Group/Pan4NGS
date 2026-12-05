@@ -1,0 +1,31 @@
+{
+  "ref": "/absolute/reference/chm13v2.0.fa",
+  "ref_clean": "/absolute/reference/chm13v2.0_clean.fa",
+  "graph_gbz": "/absolute/graph/cpc2.gbz",
+  "graph_hapl": "/absolute/graph/cpc2.hapl",
+  "par_bed": "/absolute/reference/chm13v2.0_PAR.bed",
+  "input_cram_ref": null,
+  "path_prefix": "CHM13#0#",
+  "exclude_graph_sample": "GRCh38",
+  "chromosomes": ["chr1","chr2","chr3","chr4","chr5","chr6","chr7","chr8","chr9","chr10","chr11","chr12","chr13","chr14","chr15","chr16","chr17","chr18","chr19","chr20","chr21","chr22","chrX","chrY","chrM"],
+  "autosomes": ["chr1","chr2","chr3","chr4","chr5","chr6","chr7","chr8","chr9","chr10","chr11","chr12","chr13","chr14","chr15","chr16","chr17","chr18","chr19","chr20","chr21","chr22"],
+  "reads_per_chunk": 20000000,
+  "kmer_length": 29,
+  "kmc_ram": 64,
+  "expansion_bases": 160,
+  "runtime": "singularity",
+  "bind": "/absolute/reference,/absolute/graph,/absolute/reads",
+  "images": {
+    "samtools": "/absolute/images/samtools.sif",
+    "pigz": "/absolute/images/pigz.sif",
+    "vg": "/absolute/images/vg.sif",
+    "kmc": "/absolute/images/kmc.sif",
+    "freebayes": "/absolute/images/freebayes.sif",
+    "gatk3": "/absolute/images/gatk3.sif",
+    "bedtools": "/absolute/images/bedtools.sif",
+    "abra2": "/absolute/images/abra2.sif",
+    "deepvariant": "/absolute/images/deepvariant.sif",
+    "bcftools": "/absolute/images/bcftools.sif",
+    "pangenie": "/absolute/images/pangenie.sif"
+  }
+}
