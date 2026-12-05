@@ -22,23 +22,37 @@ process KMC {
     output:
     tuple val(id), val(sex), path(r1), path(r2), path(chunks), path("${id}_kmc.kff")
     script:
-    """pan4ngs-stage kmc --config '${cfg}' --id '${id}' --cpus ${task.cpus} --inputs '${r1}' '${r2}'"""
+    """pan4ngs-stage kmc --memory-gb ${task.memory.toGiga()} --config '${cfg}' --id '${id}' --cpus ${task.cpus} --inputs '${r1}' '${r2}'"""
     stub:
     """touch ${id}_kmc.kff"""
 }
 
 process HAP {
     tag "$id"
-    publishDir "${params.outdir}/130.haplotype", mode:'copy', pattern:"${id}.{gbz,dist,min}"
+    publishDir "${params.outdir}/130.haplotype", mode:'copy', pattern:"${id}.gbz"
     input:
     tuple val(id), val(sex), path(r1), path(r2), path(chunks), path(kff)
     path cfg; path resources, stageAs: 'resources/*'
     output:
-    tuple val(id), val(sex), path(r1), path(r2), path(chunks), path("${id}.gbz"), path("${id}.dist"), path("${id}.min")
+    tuple val(id), val(sex), path(r1), path(r2), path(chunks), path("${id}.gbz")
     script:
     """pan4ngs-stage hap --config '${cfg}' --id '${id}' --cpus ${task.cpus} --inputs '${kff}' '${params.graph_gbz}' '${params.graph_hapl}'"""
     stub:
-    """touch ${id}.gbz ${id}.dist ${id}.min"""
+    """touch ${id}.gbz"""
+}
+
+process INDEX {
+    tag "$id"
+    publishDir "${params.outdir}/130.haplotype", mode:'copy', pattern:"${id}.{dist,min}"
+    input:
+    tuple val(id), val(sex), path(r1), path(r2), path(chunks), path(gbz)
+    path cfg; path resources, stageAs: 'resources/*'
+    output:
+    tuple val(id), val(sex), path(r1), path(r2), path(chunks), path(gbz), path("${id}.dist"), path("${id}.min")
+    script:
+    """pan4ngs-stage index --config '${cfg}' --id '${id}' --cpus ${task.cpus} --inputs '${gbz}'"""
+    stub:
+    """touch ${id}.dist ${id}.min"""
 }
 
 process MAP {
@@ -71,16 +85,17 @@ process SURJECT {
 
 process SEX {
     tag "$id"
-    publishDir "${params.outdir}/155.sex_detect", mode:'copy', pattern:'*.sex'
+    publishDir "${params.outdir}/155.sex_detect", mode:'copy', pattern:'*.sex*'
     input:
     tuple val(id), val(input_sex), path(bam), path(bai)
     path cfg; path resources, stageAs: 'resources/*'
     output:
-    tuple val(id), path("${id}.sex"), path(bam), path(bai)
+    tuple val(id), path("${id}.sex"), path(bam), path(bai), emit: classified
+    path "${id}.sex.json", emit: qc
     script:
-    """pan4ngs-stage sex --config '${cfg}' --id '${id}' --cpus ${task.cpus} --inputs '${bam}'"""
+    """pan4ngs-stage sex --sex '${input_sex}' --config '${cfg}' --id '${id}' --cpus ${task.cpus} --inputs '${bam}'"""
     stub:
-    """if [[ '${id}' == female* ]]; then echo female; else echo male; fi > ${id}.sex"""
+    """if [[ '${id}' == female* ]]; then echo female; else echo male; fi > ${id}.sex; echo '{}' > ${id}.sex.json"""
 }
 
 process SPLIT_LEFT {
@@ -89,7 +104,7 @@ process SPLIT_LEFT {
     tuple val(id), val(chr), path(sexfile), path(bam), path(bai)
     path cfg; path resources, stageAs: 'resources/*'
     output:
-    tuple val(id), val(chr), path(sexfile), path("${id}.${chr}.giraffe.left_shifted.bam"), path("${id}.${chr}.giraffe.left_shifted.bam.bai"), optional:true
+    tuple val(id), val(chr), path(sexfile), path("${id}.${chr}.giraffe.left_shifted.bam"), path("${id}.${chr}.giraffe.left_shifted.bam.bai")
     script:
     """pan4ngs-stage split_left --config '${cfg}' --id '${id}' --cpus ${task.cpus} --chr '${chr}' --inputs '${bam}'"""
     stub:
@@ -133,41 +148,42 @@ process DV_SEX {
     output:
     tuple val(id), val(chr), path(sexfile), path("${id}.${chr}.giraffe_dv.vcf.gz"), path("${id}.${chr}.giraffe_dv.vcf.gz.tbi"), path("${id}.${chr}.giraffe_dv.g.vcf.gz"), path("${id}.${chr}.giraffe_dv.g.vcf.gz.tbi")
     script:
-    """pan4ngs-stage dv_sex --config '${cfg}' --id '${id}' --cpus ${task.cpus} --chr '${chr}' --inputs '${bam}' '${bai}' '${sexfile}'"""
+    """pan4ngs-stage dv_sex --sex '${input_sex}' --config '${cfg}' --id '${id}' --cpus ${task.cpus} --chr '${chr}' --inputs '${bam}' '${bai}' '${sexfile}'"""
     stub:
     """touch ${id}.${chr}.giraffe_dv.vcf.gz ${id}.${chr}.giraffe_dv.vcf.gz.tbi ${id}.${chr}.giraffe_dv.g.vcf.gz ${id}.${chr}.giraffe_dv.g.vcf.gz.tbi"""
 }
 
 process POSTPROCESS {
     tag "$id"
-    publishDir "${params.outdir}/182.dv_post_process", mode:'copy', pattern:'*.vcf.gz*'
+    publishDir "${params.outdir}/182.dv_post_process", mode:'copy', pattern:'*.{vcf.gz,vcf.gz.tbi,json}'
     input:
     tuple val(id), path(sexfile), path(auto_vcfs), path(sex_vcfs), path(auto_indexes), path(sex_indexes)
     path cfg; path resources, stageAs: 'resources/*'
     output:
-    tuple val(id), path("${id}.WGS.final.vcf.gz"), path("${id}.WGS.final.vcf.gz.tbi")
-    path "${id}.chr*.strict_haploid.vcf.gz*", optional:true
+    tuple val(id), path("${id}.WGS.final.vcf.gz"), path("${id}.WGS.final.vcf.gz.tbi"), emit: variants
+    path "${id}.completeness.json", emit: completeness
     script:
     def args=([sexfile]+auto_vcfs+sex_vcfs).collect{"'${it}'"}.join(' ')
     """pan4ngs-stage postprocess --config '${cfg}' --id '${id}' --cpus ${task.cpus} --inputs ${args}"""
     stub:
-    """touch ${id}.WGS.final.vcf.gz ${id}.WGS.final.vcf.gz.tbi"""
+    """touch ${id}.WGS.final.vcf.gz ${id}.WGS.final.vcf.gz.tbi; echo '{}' > ${id}.completeness.json"""
 }
 
 process DECONSTRUCT {
     tag "$id"
-    publishDir "${params.outdir}/200.vg_genotype", mode:'copy', pattern:'*.vcf*'
+    publishDir "${params.outdir}/200.vg_genotype", mode:'copy', pattern:'*.{vcf,vcf.gz,vcf.gz.tbi,json}'
     input:
-    tuple val(id), val(sex), path(r1), path(r2), path(gbz), path(dist), path(min), path(gam)
+    tuple val(id), val(sex), path(r1), path(r2), path(gbz)
     path cfg; path resources, stageAs: 'resources/*'
     output:
     tuple val(id), path("${id}.pangenie_input.vcf"), path(r1), path(r2), emit: pangenie
     path "${id}.gbz.vcf.gz", emit: graph_vcf
     path "${id}.gbz.vcf.gz.tbi", emit: graph_vcf_index
+    path "${id}.panel.json", emit: panel_qc
     script:
     """pan4ngs-stage deconstruct --config '${cfg}' --id '${id}' --cpus ${task.cpus} --inputs '${gbz}'"""
     stub:
-    """touch ${id}.pangenie_input.vcf ${id}.gbz.vcf.gz ${id}.gbz.vcf.gz.tbi"""
+    """touch ${id}.pangenie_input.vcf ${id}.gbz.vcf.gz ${id}.gbz.vcf.gz.tbi; echo '{}' > ${id}.panel.json"""
 }
 
 process PANGENIE {

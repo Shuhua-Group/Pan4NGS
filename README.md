@@ -8,7 +8,7 @@ Read k-mers counted with KMC guide haplotype sampling from CPC2 using `vg haplot
 
 ## Get started
 
-**Version 0.3.0 · pre-release.** Use a Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17 and Python ≥3.9. You also need matching CHM13v2 graph/reference resources and the configured bioinformatics tools or container images; these are supplied separately.
+**Version 0.3.0 · pre-release.** Use a Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17 and Python ≥3.9. You also need matching CHM13v2 graph/reference resources and the configured bioinformatics tools or container images; the CPC2/reference/container set is **pending release** ([resource status](resources/README.md)).
 
 ### 1. Get the pipeline
 
@@ -34,7 +34,7 @@ sample,sex,fastq_1,fastq_2,alignment
 HG002,auto,/data/reads/HG002.R1.fastq.gz,/data/reads/HG002.R2.fastq.gz,
 ```
 
-Keep `sex` as `auto` and leave `alignment` empty. Check the JSON syntax:
+Use `sex=auto` for read-based routing, or `male`/`female` for an explicit override, and leave `alignment` empty. Check the JSON syntax:
 
 ```bash
 python3 -m json.tool resources.json > /dev/null
@@ -81,7 +81,11 @@ For troubleshooting and complete usage instructions, see the **[Pan4NGS user gui
 
 ## Project information
 
-Full-scale HG002 validation is in progress.
+Full-scale HG002 validation is pending the resource release. Software version **0.3.0** is retained; record the exact Git commit for each run ([change log](CHANGELOG.md)).
+
+Software checks and remaining validation requirements are listed in [validation status](docs/VALIDATION.md).
+
+Licensed under [MIT](LICENSE). Software citation metadata are provided in [CITATION.cff](CITATION.cff).
 
 The earlier [CPC-graph-based-NGS-pipeline](https://github.com/Shuhua-Group/CPC-graph-based-NGS-pipeline) repository contains the legacy Snakemake alpha workflow. Pan4NGS is the Nextflow implementation maintained here.
 

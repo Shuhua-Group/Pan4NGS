@@ -8,3 +8,12 @@ revisions/
 dist/
 Pan4NGS_v*_User_Manual_EN.md
 .DS_Store
+# Local research material and regenerable environments are never release inputs.
+inputs/
+deliverables/
+software/
+tmp/
+resources.json
+resources.lock.json
+samples.csv
+site.config

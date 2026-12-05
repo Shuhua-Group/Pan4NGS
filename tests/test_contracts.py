@@ -19,11 +19,11 @@ class Contracts(unittest.TestCase):
         required=[
             'C["reads_per_chunk"])*4', 'split -l {lines} -d -a 3',
             'kmc -k', 'vg haplotypes -v 2', 'vg giraffe -Z',
-            'PL:MGI', 'r>0.02', 'bamleftalign --fasta-reference ref.fa --compressed',
+            'PL:MGI', 'ratio>0.02', 'bamleftalign --fasta-reference ref.fa --compressed',
             'RealignerTargetCreator', 'abra2 --in', '--model_type=WGS',
-            'GT=\\"0/1\\" || GT=\\"1/0\\"', 'bcftools concat -a',
+            'bcftools concat -a',
             'vg deconstruct -L 0.75', "F_MISSING > 0.2", '--min-ac 1',
-            '--trim-alt-alleles', 'PanGenie-index', '-t 24 -j 24',
+            '--trim-alt-alleles', 'PanGenie-index', '-t {t} -j {t}',
         ]
         for fragment in required:
             self.assertIn(fragment,text,fragment)
@@ -34,7 +34,7 @@ class Contracts(unittest.TestCase):
         for y_reads,expected in [(3,'male'),(2,'female'),(0,'female')]:
             with self.subTest(y_reads=y_reads), tempfile.TemporaryDirectory() as d:
                 root=Path(d); mocks=root/'mocks'; mocks.mkdir()
-                (root/'config.json').write_text(json.dumps({'images':{}}))
+                (root/'config.json').write_text(json.dumps({'images':{},'path_prefix':'CHM13#0#'}))
                 (root/'input.bam').touch()
                 samtools=mocks/'samtools'
                 samtools.write_text(

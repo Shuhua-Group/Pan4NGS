@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "pipeline_version": "0.3.0",
+  "resource_name": "CHM13v2-anchored CPC2 pangenome resource set",
+  "status": "pending_release",
+  "accession": null,
+  "download_url": null,
+  "approved_resource_lock": null,
+  "approved_tool_versions": null,
+  "biological_benchmark": "pending_resource_release",
+  "note": "CPC2/reference/container assets have not been released. No placeholder value is an approved identity or download location. The MIT license covers this software, not separately distributed resources or third-party tools."
+}

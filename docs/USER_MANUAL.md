@@ -15,7 +15,7 @@ You need:
 - A matching **CHM13v2 resource set**: reference FASTA, cleaned reference FASTA, pangenome GBZ, haplotype index and PAR BED.
 - Paired-end FASTQ files, or GRCh38-aligned BAM/CRAM files from which paired reads can be extracted.
 
-Reference data, container images and sequencing reads are supplied separately. The example paths are placeholders. If you do not yet have the CHM13 graph and matching references, obtain them from your project administrator before starting; this repository does not currently include a resource download/build recipe.
+Reference data, container images and sequencing reads are supplied separately. The example paths are placeholders. If you do not yet have the CHM13 graph and matching references, obtain them from your project administrator before starting; these assets are pending release. See the [resource status and preparation guide](../resources/README.md).
 
 The default request is **24 CPUs and 160 GB RAM per task**. Confirm that your cluster allows these requests. A local server must have capacity for concurrently running tasks as well as enough disk space for reads, alignments and work files.
 
@@ -78,7 +78,16 @@ Check JSON syntax after editing:
 python3 -m json.tool resources.json > /dev/null
 ```
 
-No output means the JSON syntax is valid. File existence and tool compatibility still need to be checked. All configured reference and image paths must exist, including entries for tools used by the other branch.
+No output means the JSON syntax is valid. File existence and tool compatibility still need to be checked. Only resources relevant to the selected branch are required. Files on compute nodes must be accessible to the container runtime.
+
+Record and check your resource snapshot before launching (use `--variant-type sv` for PanGenie):
+
+```bash
+python3 bin/pan4ngs-preflight --resources resources.json \
+  --variant-type snv_indel --output resources.lock.json
+```
+
+This checks file identities and reference/PAR intervals; it does not certify graph compatibility or biological accuracy.
 
 **Coordinate rule:** Pan4NGS generates CHM13v2-coordinate results. GRCh38 BAM/CRAM inputs supply reads that are extracted and remapped to the graph.
 
@@ -109,7 +118,7 @@ HG002,auto,,,/data/alignments/HG002.GRCh38.bam
 
 For CRAM, replace the BAM path with your `.cram` path and configure `input_cram_ref` in step 2. BAM and CRAM can be listed together in one run.
 
-Keep the header exactly as shown. Use unique sample names containing letters, numbers, underscores, hyphens or periods, starting with a letter or number. Leave `sex` as `auto`: the SNV/Indel branch computes its own sex-routing label. Use a separate run for FASTQ inputs and BAM/CRAM inputs.
+Keep the header exactly as shown. Use unique sample names containing letters, numbers, underscores, hyphens or periods, starting with a letter or number. Use `sex=auto` for read-based routing, or `male` / `female` for an explicit override. The workflow records both inferred and selected labels in `<sample>.sex.json`. If automatic inference is unresolved, review the counts and supply an explicit label; the run stops instead of assuming female. Use a separate run for FASTQ inputs and BAM/CRAM inputs.
 
 ## 4. Choose a workflow and run it
 
@@ -155,7 +164,7 @@ nextflow run main.nf \
   -work-dir work -profile slurm -resume
 ```
 
-The `sv` option selects PanGenie graph-panel genotyping, including SVs and CNVs represented in the CPC2-derived panel. Its native VCF can also contain panel SNVs and indels. CNV genotyping here refers to graph-represented variant alleles; the workflow does not independently estimate absolute copy number.
+The `sv` option selects PanGenie graph-panel genotyping, including SVs and CNVs represented in the CPC2-derived panel. Its native VCF can also contain panel SNVs and indels. CNV genotyping here refers to graph-represented variant alleles; the workflow does not independently estimate absolute copy number. The sampled panel is a subset of the CPC2 allele space, so an allele absent from that panel has not been evaluated by PanGenie. Validate panel membership and CNV-specific performance before making broader claims.
 
 If your cluster requires a partition or account, create `site.config` with your own values:
 
@@ -218,14 +227,14 @@ Put the absolute paths to these two files into the FASTQ sample sheet in step 3.
 
 ![Pan4NGS workflow](images/pan4ngs-workflow.svg)
 
-The diagram shows data dependencies. PanGenie uses the personalized graph and paired reads. In the current implementation, Nextflow also completes the index-building and MAP stages before graph deconstruction in the `sv` branch; these alignment outputs are not inputs to PanGenie genotyping.
+The diagram shows data dependencies. PanGenie uses the personalized graph and paired reads directly. Mapping-index construction and Giraffe mapping run only in the SNV/Indel branch.
 
-Both branches use the same personalized graph preparation:
+Both branches share read preparation, k-mer counting and graph sampling:
 
 1. **Count read k-mers.** KMC counts k-mers from each sample’s combined paired-end reads and exports a KFF file. The default k-mer length is 29.
 2. **Select CPC2 haplotypes.** `vg haplotypes` uses the sample KFF together with the CPC2 GBZ and matching haplotype index, with `--include-reference` and `--diploid-sampling`, to produce a sample-specific GBZ. This personalizes an existing CPC2 graph rather than assembling a new graph from reads.
-3. **Build mapping indices.** `vg index` creates the distance index (`.dist`), and `vg minimizer` creates the minimizer index (`.min`) for that GBZ.
-4. **Map the reads.** `vg giraffe` maps paired-read chunks to the personalized graph; the chunk GAMs are concatenated.
+3. **Build mapping indices (SNV/Indel only).** `vg index` creates the distance index (`.dist`), and `vg minimizer` creates the minimizer index (`.min`) for that GBZ.
+4. **Map the reads (SNV/Indel only).** `vg giraffe` maps paired-read chunks to the personalized graph; the chunk GAMs are concatenated.
 
 The SNV/Indel branch continues with surjection, per-chromosome alignment processing and DeepVariant. The PanGenie branch derives a variant panel from the personalized GBZ and genotypes the combined reads.
 
@@ -234,7 +243,7 @@ The SNV/Indel branch continues with surjection, per-chromosome alignment process
 
 Tasks request 24 CPUs and 160 GB by default. Override scheduler requests by adding `--process_cpus 24 --process_memory '160 GB'` to the launch command, or use process-specific settings in a site configuration.
 
-Most threaded tools follow the requested CPU count. Chunk compression uses 4 threads, PanGenie indexing uses 16, and PanGenie genotyping uses fixed `-t 24 -j 24` settings. Keep at least 24 allocated CPUs for PanGenie unless you also revise its tool settings. The memory option changes the task's scheduler request; KMC has its own `kmc_ram` setting.
+PanGenie indexing and genotyping follow the allocated CPU count. Chunk compression uses up to 4 threads, capped by the CPU allocation. GAM concatenation copies bounded-size blocks. The memory option changes the scheduler request; KMC has a separate `kmc_ram` setting that must use no more than 80% of the task memory.
 
 Other template defaults include 20,000,000 read pairs per chunk, k-mer length 29, KMC RAM setting 64 and realignment target expansion of 160 bases. `exclude_graph_sample: "GRCh38"` removes that graph sample during panel preparation; it does not choose the output assembly.
 
@@ -243,9 +252,11 @@ Other template defaults include 20,000,000 read pairs per chunk, k-mer length 29
 <details>
 <summary>Sex-chromosome processing</summary>
 
-The SNV/Indel branch derives a routing label from mapped chrX/chrY read counts. With both counts positive, it rounds chrY/chrX to three decimal places and labels the sample `male` if the rounded value exceeds 0.02; otherwise the label is `female`.
+The SNV/Indel branch derives a routing label from mapped chrX/chrY read counts. With both counts positive, it rounds chrY/chrX to three decimal places and labels the sample `male` if the rounded value exceeds 0.02; otherwise the label is `female`. If chrX has no mapped reads or either chromosome count is unavailable, automatic routing is unresolved and fails; an explicit sample-sheet override is recorded.
 
-The male route calls chrX and chrY with haploid-contig and PAR settings, then applies strict-haploid filtering and genotype rewriting to both chromosomes. The female route calls diploid chrX and omits chrY. Check that this routing and ploidy treatment suit your samples and study.
+The male route calls chrX and chrY with DeepVariant haploid-contig and CHM13v2 PAR settings. Final concatenation preserves DeepVariant GT and likelihood fields, including PAR calls; it does not rewrite genotype strings. The female route calls diploid chrX and omits chrY. All expected chromosome VCFs must be present and nonempty; a missing or zero-read expected chromosome stops the run. The final completeness JSON records the configured expected and observed set.
+
+PanGenie is a diploid genotyper. Interpretation of chrX/chrY/chrM and CNV dosage has not been qualified for the pending resource set. The legacy configured contig list is retained; inspect actual panel/output ploidy before interpreting those contigs. Panel QC JSON records sampled panel samples, per-contig record counts, alternate-allele counts and unvalidated ploidy contigs. Structural checks reject symbolic, overlapping, unsorted or unphased nonmissing records before PanGenie. chrM in the DeepVariant branch is retained for compatibility but is not a validated mitochondrial/heteroplasmy workflow.
 
 </details>
 
@@ -261,12 +272,12 @@ Paths below are relative to `--outdir`.
 | `130.haplotype/` | Personalized GBZ, distance and minimizer indices |
 | `140.giraffe/` | Merged GAM alignments |
 | `150.surject/` | Sorted surjected BAM and index |
-| `155.sex_detect/` | Computed sex-routing labels |
+| `155.sex_detect/` | Selected sex-routing labels and count/override JSON |
 | `170.abra2/` | Realigned chromosome BAMs |
 | `180.dv_autosomes/` | Autosomal and chrM VCF/gVCF files |
 | `181.dv_sex_chr/` | Sex-chromosome VCF/gVCF files |
-| `182.dv_post_process/` | Final SNV/Indel VCF and index |
-| `200.vg_genotype/` | Graph VCF and PanGenie input panel |
+| `182.dv_post_process/` | Final SNV/Indel VCF, index and completeness JSON |
+| `200.vg_genotype/` | Graph VCF, PanGenie input panel and panel sample/allele QC JSON |
 | `210.pangenie/` | Native PanGenie VCF |
 
 </details>
@@ -275,12 +286,17 @@ Paths below are relative to `--outdir`.
 <summary>Developer checks and reproducibility</summary>
 
 ```bash
+python3 -m pip install -r requirements-test.txt
 python3 -m unittest discover -s tests -v
 python3 tests/check_input_modes.py --nextflow nextflow --output /tmp/pan4ngs-stub-tests
 ```
 
-The integration-test output directory must not already exist. These checks exercise command contracts and stub workflow routing; they do not run a biological benchmark.
+The integration-test output directory must not already exist. These checks include HTSlib-backed VCF preservation tests and stub workflow routing. They do not run vg/DeepVariant/PanGenie on real WGS reads or establish biological accuracy.
+
+Version 0.3.0 is retained across private development corrections. Record the exact Git commit as well as the version; see the [change log](../CHANGELOG.md).
 
 For reproducible analyses, save the source commit/tag, reference and container checksums, software versions, resource JSON, sample sheet, site configuration, launch command and execution reports.
 
 </details>
+
+For the tested software environment and outstanding biological validation, see [validation status](VALIDATION.md).

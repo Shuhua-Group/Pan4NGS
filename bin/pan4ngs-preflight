@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Validate configured assets and record/verify a SHA256 resource snapshot."""
+import argparse,hashlib,json,subprocess,sys
+from pathlib import Path
+
+def digest(path):
+    h=hashlib.sha256()
+    with path.open('rb') as stream:
+        for block in iter(lambda:stream.read(8*1024*1024),b''):h.update(block)
+    return h.hexdigest()
+
+def inventory(config,branch):
+    keys=['ref','graph_gbz','graph_hapl']
+    if branch=='snv_indel':keys+=['ref_clean','par_bed']
+    entries={key:config.get(key) for key in keys}
+    if config.get('ref'):
+        entries['ref_fai']=config['ref']+'.fai'
+        if branch=='snv_indel':entries['ref_dict']=str(Path(config['ref']).with_suffix('.dict'))
+    if branch=='snv_indel' and config.get('ref_clean'):entries['ref_clean_fai']=config['ref_clean']+'.fai'
+    if config.get('input_cram_ref'):
+        entries['input_cram_ref']=config['input_cram_ref'];entries['input_cram_ref_fai']=config['input_cram_ref']+'.fai'
+    names=['samtools','pigz','kmc','vg','bcftools']+(['pangenie'] if branch=='sv' else ['freebayes','gatk3','bedtools','abra2','deepvariant'])
+    for name in names:
+        if config.get('images',{}).get(name):entries['image:'+name]=config['images'][name]
+    return entries
+
+def check(config,branch):
+    errors=[];assets=[]
+    for role,value in inventory(config,branch).items():
+        if not value:errors.append(f'Missing configured path: {role}');continue
+        p=Path(value)
+        if not p.is_absolute():errors.append(f'Use an absolute path: {role}');continue
+        if not p.is_file() or p.stat().st_size==0:errors.append(f'Missing or empty asset: {role}: {p}');continue
+        assets.append({'role':role,'path':str(p),'bytes':p.stat().st_size,'sha256':digest(p)})
+    fai=config.get('ref','')+'.fai'
+    if Path(fai).is_file():
+        try:
+            contigs={line.split('\t')[0]:int(line.split('\t')[1]) for line in Path(fai).read_text().splitlines()}
+            if not contigs:errors.append('Reference FAI is empty')
+            for chrom in config.get('chromosomes',[]):
+                if chrom not in contigs:errors.append(f'Configured chromosome absent from reference FAI: {chrom}')
+            if branch=='snv_indel':
+                clean=config.get('ref_clean','')+'.fai'
+                if Path(clean).is_file():
+                    clean_contigs={line.split('\t')[0]:int(line.split('\t')[1]) for line in Path(clean).read_text().splitlines()}
+                    if any(clean_contigs.get(c)!=contigs.get(c) for c in config.get('chromosomes',[])):errors.append('ref and ref_clean FAI names/lengths differ')
+                bed=config.get('par_bed','')
+                if Path(bed).is_file():
+                    for n,line in enumerate(Path(bed).read_text().splitlines(),1):
+                        if not line.strip() or line.startswith('#'):continue
+                        f=line.split();valid=len(f)>=3 and f[0] in contigs and 0<=int(f[1])<int(f[2])<=contigs[f[0]]
+                        if not valid:errors.append(f'Invalid PAR interval at line {n}')
+        except (ValueError,IndexError):errors.append('Malformed FAI or PAR BED')
+    for key in ['reads_per_chunk','kmer_length','kmc_ram']:
+        if not isinstance(config.get(key),(int,float)) or config[key]<=0:errors.append(f'{key} must be positive')
+    return assets,errors
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--resources',required=True);p.add_argument('--variant-type',choices=['snv_indel','sv'],required=True);p.add_argument('--output',required=True);p.add_argument('--verify-lock',help='Compare against a previously recorded resource lock');a=p.parse_args()
+    try:config=json.loads(Path(a.resources).read_text())
+    except (OSError,ValueError) as e:p.exit(2,f'Resource JSON error: {e}\n')
+    assets,errors=check(config,a.variant_type)
+    if a.verify_lock:
+        approved=json.loads(Path(a.verify_lock).read_text())
+        if approved.get('status')!='ready':errors.append('Approved lock must have status ready')
+        if approved.get('variant_type')!=a.variant_type:errors.append('Approved lock variant_type mismatch')
+        if approved.get('configuration_sha256')!=digest(Path(a.resources)):errors.append('Resource configuration differs from approved lock')
+        actual={x['role']:x['sha256'] for x in assets};expected={x['role']:x['sha256'] for x in approved.get('assets',[])}
+        if actual!=expected:errors.append('Resource asset checksums differ from approved lock')
+    manifest={'schema_version':1,'pipeline_version':'0.3.0','variant_type':a.variant_type,'configuration_sha256':digest(Path(a.resources)),'status':'ready' if not errors else 'incomplete','assets':assets,'errors':errors,'scope':'File identity and FAI/PAR checks only; does not certify graph/haplotype compatibility, tool flags or biological accuracy. Tool versions and representative real runs must accompany a production release.'}
+    Path(a.output).write_text(json.dumps(manifest,indent=2)+'\n')
+    for error in errors:print(error,file=sys.stderr)
+    print(f"{manifest['status']}: {len(assets)} assets recorded in {a.output}")
+    return 1 if errors else 0
+if __name__=='__main__':sys.exit(main())

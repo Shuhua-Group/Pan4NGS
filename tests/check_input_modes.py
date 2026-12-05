@@ -28,11 +28,11 @@ def check(name,branch,mode,sheet,config,expected_error=None):
         assert run.returncode==0,(name,run.stdout)
         trace=next((destination/'results/pipeline_info').glob('trace-*.txt'))
         rows=list(csv.DictReader(trace.open(),delimiter='\t'))
-        assert len(rows)==(12 if branch=='sv' else 37),(name,len(rows))
+        assert len(rows)==(10 if branch=='sv' else 37),(name,len(rows))
         assert all(r['status']=='COMPLETED' for r in rows),(name,rows)
         stage_names={r['name'].split(' ')[0] for r in rows}
         if branch=='sv':
-            assert 'MAP' in stage_names
+            assert not stage_names.intersection({'MAP','INDEX'})
             assert not stage_names.intersection({'SURJECT','SEX','SPLIT_LEFT','ABRA2','DV_AUTO','DV_SEX','POSTPROCESS'})
             assert sorted(x.name for x in (destination/'results/210.pangenie').iterdir())==['female1_genotyping.vcf','male1_genotyping.vcf']
         else:

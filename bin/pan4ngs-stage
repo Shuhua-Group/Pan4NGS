@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Pan4NGS process command wrapper."""
-import argparse, json, os, shlex, subprocess
+import argparse, json, os, shlex, subprocess, shutil
 from pathlib import Path
 
 def q(x): return shlex.quote(str(x))
@@ -36,18 +36,51 @@ def make_chunks(sample,r1s,r2s):
     run("cat "+" ".join(q(x) for x in r1s)+f" > {q(r1)}")
     run("cat "+" ".join(q(x) for x in r2s)+f" > {q(r2)}")
     Path("chunks").mkdir()
-    lines=int(C["reads_per_chunk"])*4; pigz=tool("pigz","pigz -p 4")
+    lines=int(C["reads_per_chunk"])*4; pigz=tool("pigz",f"pigz -p {min(int(C.get('compression_cpus',4)),t)}")
     for fq,prefix in [(r1,"chunks/r1.part"),(r2,"chunks/r2.part")]:
         run(f"zcat {q(fq)} | split -l {lines} -d -a 3 --filter={q(pigz+' > $FILE.fq.gz')} - {q(prefix)}")
     n1=len(list(Path("chunks").glob("r1.part*.fq.gz"))); n2=len(list(Path("chunks").glob("r2.part*.fq.gz")))
     if n1==0 or n1!=n2: raise RuntimeError(f"chunk mismatch R1={n1} R2={n2}")
 
+def inspect_panel(path):
+    """Check PanGenie's input contract; report the actual sampled allele space."""
+    samples=None;counts={};alleles=0;last_end={};missing=0
+    with Path(path).open() as stream:
+        for line in stream:
+            if line.startswith("#CHROM"):
+                samples=line.rstrip().split("\t")[9:];continue
+            if line.startswith("#") or not line.strip():continue
+            fields=line.rstrip().split("\t")
+            if not samples or len(fields)!=9+len(samples):raise ValueError("Panel needs named haplotype samples and valid VCF columns")
+            chrom,pos,ref,alt=fields[0],int(fields[1]),fields[3],fields[4]
+            alts=alt.split(",")
+            if any(a=="*" or a=="." or any(c in a for c in "<>[]") for a in alts):raise ValueError("PanGenie panel requires sequence-resolved alleles")
+            if pos<=last_end.get(chrom,0):raise ValueError(f"Overlapping or unsorted panel records on {chrom}")
+            last_end[chrom]=pos+len(ref)-1
+            fmt=fields[8].split(":")
+            if "GT" not in fmt:raise ValueError("Panel is missing FORMAT/GT")
+            gi=fmt.index("GT")
+            for sample in fields[9:]:
+                values=sample.split(":")
+                if len(values)<=gi:raise ValueError("Panel sample lacks GT")
+                gt=values[gi]
+                if gt in {".","./.",".|."}:missing+=1;continue
+                if len(gt.split("|"))!=2:raise ValueError("PanGenie panel requires phased diploid GT")
+                for allele in gt.split("|"):
+                    if allele!="." and (not allele.isdigit() or int(allele)>len(alts)):raise ValueError("Panel GT allele out of range")
+            counts[chrom]=counts.get(chrom,0)+1;alleles+=len(alts)
+    if not counts:raise ValueError("PanGenie panel contains no variant records")
+    return {"panel_samples":samples,"records_by_contig":counts,"records":sum(counts.values()),"alternate_alleles":alleles,
+        "missing_sample_genotypes":missing,"unvalidated_ploidy_contigs":[c for c in counts if c in {"chrX","chrY","chrM"}],
+        "candidate_space":"sampled CPC2 graph after panel filters, not complete CPC2","validation_scope":"VCF structure, allele sequence, overlap and diploid phase encoding; whole-chromosome phase continuity and biological accuracy require resource validation"}
+
 def main():
     global C
-    p=argparse.ArgumentParser(); p.add_argument("stage",choices=["prep","kmc","hap","map","surject","sex","split_left","abra2","dv_auto","dv_sex","postprocess","deconstruct","pangenie"])
-    p.add_argument("--config",required=True); p.add_argument("--id",required=True); p.add_argument("--cpus",type=int,default=4)
-    p.add_argument("--chr",default=""); p.add_argument("--input-type",choices=["fastq","bam_cram"]); p.add_argument("--inputs",nargs="*",default=[])
+    p=argparse.ArgumentParser(); p.add_argument("stage",choices=["prep","kmc","hap","index","map","surject","sex","split_left","abra2","dv_auto","dv_sex","postprocess","deconstruct","pangenie"])
+    p.add_argument("--config",required=True); p.add_argument("--id",required=True); p.add_argument("--cpus",type=int,default=4); p.add_argument("--memory-gb",type=float,default=160)
+    p.add_argument("--sex",choices=["auto","male","female"],default="auto"); p.add_argument("--chr",default=""); p.add_argument("--input-type",choices=["fastq","bam_cram"]); p.add_argument("--inputs",nargs="*",default=[])
     a=p.parse_args(); C=json.loads(Path(a.config).read_text()); s=a.id; t=a.cpus; v=a.inputs
+    if t<1: raise ValueError("--cpus must be positive")
     if a.stage=="prep":
         if a.input_type=="fastq":
             if not v or len(v)%2: raise ValueError("equal R1/R2 lists required")
@@ -61,27 +94,33 @@ def main():
             collate=tool("samtools",f"samtools collate -@ {t}{refarg} -Ouf {q(alignment)}")
             fastq=tool("samtools",f"samtools fastq -@ {t} -1 {q(s)}.combined_R1.fastq.gz -2 {q(s)}.combined_R2.fastq.gz -0 /dev/null -s /dev/null -n -")
             run(collate+" | "+fastq)
-            Path("chunks").mkdir(); lines=int(C["reads_per_chunk"])*4; pigz=tool("pigz","pigz -p 4")
+            Path("chunks").mkdir(); lines=int(C["reads_per_chunk"])*4; pigz=tool("pigz",f"pigz -p {min(int(C.get('compression_cpus',4)),t)}")
             for fq,prefix in [(f"{s}.combined_R1.fastq.gz","chunks/r1.part"),(f"{s}.combined_R2.fastq.gz","chunks/r2.part")]:
                 run(f"zcat {q(fq)} | split -l {lines} -d -a 3 --filter={q(pigz+' > $FILE.fq.gz')} - {q(prefix)}")
     elif a.stage=="kmc":
+        if int(C["kmc_ram"]) > a.memory_gb*0.8: raise ValueError("kmc_ram must leave at least 20% of task memory for overhead; increase --process_memory or lower kmc_ram")
         Path("scratch_file.txt").write_text(v[0]+"\n"+v[1]+"\n")
         run(tool("kmc",f"kmc -k{int(C['kmer_length'])} -m{int(C['kmc_ram'])} -okff -t{t} @scratch_file.txt {q(s)}_kmc .")); Path("scratch_file.txt").unlink()
     elif a.stage=="hap":
         kff,gbz,hapl=v
         run(tool("vg",f"vg haplotypes -v 2 -t {t} -i {q(hapl)} -k {q(kff)} --include-reference --diploid-sampling -g {q(s)}.gbz {q(gbz)}"))
-        run(tool("vg",f"vg index -t {t} -j {q(s)}.dist {q(s)}.gbz")); run(tool("vg",f"vg minimizer -t {t} -d {q(s)}.dist -o {q(s)}.min {q(s)}.gbz"))
+    elif a.stage=="index":
+        gbz=v[0]
+        run(tool("vg",f"vg index -t {t} -j {q(s)}.dist {q(gbz)}")); run(tool("vg",f"vg minimizer -t {t} -d {q(s)}.dist -o {q(s)}.min {q(gbz)}"))
         for required in [Path(f"{s}.dist"),Path(f"{s}.min")]:
             if not required.is_file() or required.stat().st_size==0: raise FileNotFoundError(required)
     elif a.stage=="map":
         gbz,dist,mini,chunks=v; out=Path(f"{s}.gam"); out.unlink(missing_ok=True)
+        r1ids={p.name.removeprefix("r1.part") for p in Path(chunks).glob("r1.part*.fq.gz")}
+        r2ids={p.name.removeprefix("r2.part") for p in Path(chunks).glob("r2.part*.fq.gz")}
+        if not r1ids or r1ids!=r2ids: raise ValueError("Missing or mismatched paired-read chunks")
         for r1 in sorted(Path(chunks).glob("r1.part*.fq.gz")):
             cid=r1.name.removeprefix("r1.part").removesuffix(".fq.gz"); r2=Path(chunks)/f"r2.part{cid}.fq.gz"; chunk=Path(f"{s}.chunk{cid}.gam")
             if not r2.is_file(): raise FileNotFoundError(r2)
             run(tool("vg",f"vg giraffe -Z {q(gbz)} -d {q(dist)} -m {q(mini)} -t {t} -f {q(r1)} -f {q(r2)} -p")+f" > {q(chunk)}")
-            with out.open("ab") as dst,chunk.open("rb") as src: dst.write(src.read())
+            with out.open("ab") as dst,chunk.open("rb") as src: shutil.copyfileobj(src,dst,length=8*1024*1024)
             chunk.unlink()
-        if not out.is_file(): raise FileNotFoundError("no chunks")
+        if not out.is_file() or out.stat().st_size==0: raise FileNotFoundError("no nonempty mapped chunks")
     elif a.stage=="surject":
         gam,gbz=v; prefix=C["path_prefix"]; Path("chromosomes.path.list").write_text("".join(prefix+c+"\n" for c in C["chromosomes"]))
         rg=f"ID:1 LB:lib1 SM:{s} PL:MGI PU:unit1"
@@ -89,16 +128,28 @@ def main():
         run(tool("samtools",f"samtools sort -@ {t} {q(s)}.giraffe.raw.bam")+f" > {q(s)}.giraffe.sorted.bam"); run(tool("samtools",f"samtools index {q(s)}.giraffe.sorted.bam"))
     elif a.stage=="sex":
         stats=tool("samtools",f"samtools idxstats {q(v[0])}")
-        run(f'''rx=$({stats} 2>/dev/null | awk '$1 ~ "chrX"{{print $3}}'); ry=$({stats} 2>/dev/null | awk '$1 ~ "chrY"{{print $3}}')
-rx=${{rx:-0}}; ry=${{ry:-0}}; echo "chrX_reads=${{rx}} chrY_reads=${{ry}}"
-if [[ "$ry" -gt 0 && "$rx" -gt 0 ]]; then ratio=$(awk -v x="$rx" -v y="$ry" 'BEGIN{{printf "%.3f", y/x}}'); if [[ "$(awk -v r="$ratio" 'BEGIN{{print (r>0.02)}}')" -eq 1 ]]; then echo male > {q(s)}.sex; else echo female > {q(s)}.sex; fi; else echo female > {q(s)}.sex; fi''')
+        rows=subprocess.check_output(["bash","-euo","pipefail","-c",stats],text=True)
+        counts={}
+        for line in rows.splitlines():
+            fields=line.split("\t")
+            if len(fields)>=3: counts[fields[0]]=int(fields[2])
+        prefix=C.get("path_prefix", "")
+        x=counts.get(prefix+"chrX"); y=counts.get(prefix+"chrY")
+        ratio=round(y/x,3) if x is not None and x>0 and y is not None else None
+        inferred=("male" if ratio>0.02 else "female") if ratio is not None else "unknown"
+        selected=inferred if a.sex=="auto" else a.sex
+        qc={"sample":s,"chrX_reads":x,"chrY_reads":y,"ratio_rounded_3dp":ratio,
+            "threshold":0.02,"inferred_sex":inferred,"requested_sex":a.sex,"selected_sex":selected}
+        Path(f"{s}.sex.json").write_text(json.dumps(qc,indent=2)+"\n")
+        if selected=="unknown": raise RuntimeError("Cannot infer sex: chrX has no mapped reads or chrX/chrY counts are unavailable; review QC and set sex explicitly in the sample sheet")
+        Path(f"{s}.sex").write_text(selected+"\n")
     elif a.stage=="split_left":
         bam=v[0]; chrom=a.chr; Path("ref.fa").symlink_to(Path(C["ref"]).resolve()); Path("ref.fa.fai").symlink_to(Path(C["ref"]+".fai").resolve())
         sorted_bam=f"{s}.{chrom}.giraffe.sorted.bam"; left=f"{s}.{chrom}.giraffe.left_shifted.bam"
         one=tool("samtools",f"samtools view -@ {t} -h {q(bam)} {q(C['path_prefix']+chrom)}"); two=tool("samtools",f"samtools view -b -o {q(sorted_bam)}")
         sed=f"sed 's/{C['path_prefix']}//g;s/SM:{s}\\tID:{s}\\tLB:{s}\\tPL:ILLUMINA\\tPU:{s}/SM:{s}/g'"; run(one+" | "+sed+" | "+two)
         run(tool("samtools",f"samtools index -@ {t} {q(sorted_bam)}")); count=int(subprocess.check_output(["bash","-euo","pipefail","-c",tool("samtools",f"samtools view -c {q(sorted_bam)}")],text=True))
-        if count==0: return
+        if count==0: raise RuntimeError(f"No mapped reads for expected chromosome {chrom}: {s}; refusing a partial genome result")
         run(tool("freebayes",f"bamleftalign --fasta-reference ref.fa --compressed < {q(sorted_bam)}")+f" > {q(left)}"); run(tool("samtools",f"samtools index -b {q(left)} {q(left)}.bai"))
     elif a.stage=="abra2":
         left=v[0]; chrom=a.chr
@@ -113,22 +164,35 @@ if [[ "$ry" -gt 0 && "$rx" -gt 0 ]]; then ratio=$(awk -v x="$rx" -v y="$ry" 'BEG
         hap=f" --haploid_contigs={q(chrom)} --par_regions_bed={q(C['par_bed'])}" if a.stage=="dv_sex" and sex=="male" else ""
         run(tool("deepvariant",f"/opt/deepvariant/bin/run_deepvariant --model_type=WGS --ref={q(C['ref_clean'])} --reads=local_input.bam --regions={q(chrom)}{hap} --output_vcf={q(s)}.{q(chrom)}.giraffe_dv.vcf.gz --output_gvcf={q(s)}.{q(chrom)}.giraffe_dv.g.vcf.gz --num_shards={t}"))
     elif a.stage=="postprocess":
-        sex=Path(v[0]).read_text().strip(); files=[Path(x) for x in v[1:]]; by={x.name[len(s)+1:].split('.')[0]:x for x in files}; ordered=[by[c] for c in C["chromosomes"] if c in by and c not in ["chrX","chrY"]]
-        if sex=="male":
-            for chrom in ["chrX","chrY"]:
-                output=f"{s}.{chrom}.strict_haploid.vcf.gz"; filt=tool("bcftools",f"bcftools filter -S . -e 'GT=\"0/1\" || GT=\"1/0\"' {q(by[chrom])} -O v")
-                awk=r'''awk 'BEGIN {FS="\t"; OFS=FS} { if($0 ~ /^#/) {print $0} else { gsub("1/1", "1", $10); gsub("0/0", "0", $10); gsub("./.", ".", $10); print $0 } }' '''
-                run(filt+" | "+awk+" | "+tool("bcftools","bgzip -c")+f" > {q(output)}"); run(tool("bcftools",f"tabix -f -p vcf {q(output)}")); ordered.append(Path(output))
-        else: ordered.append(by["chrX"])
-        final=f"{s}.WGS.final.vcf.gz"; run(tool("bcftools","bcftools concat -a "+" ".join(q(x) for x in ordered)+f" -O z -o {q(final)}")); run(tool("bcftools",f"tabix -f -p vcf {q(final)}"))
+        sex=Path(v[0]).read_text().strip()
+        if sex not in {"male","female"}: raise ValueError(f"Unresolved sex label: {sex}")
+        expected=[c for c in C["chromosomes"] if not (sex=="female" and c=="chrY")]
+        by={}
+        for filename in v[1:]:
+            f=Path(filename)
+            if not f.name.startswith(s+".") or not f.name.endswith(".giraffe_dv.vcf.gz"): raise ValueError(f"Unexpected VCF name: {f}")
+            chrom=f.name[len(s)+1:-len(".giraffe_dv.vcf.gz")]
+            if chrom in by: raise ValueError(f"Duplicate chromosome VCF: {chrom}")
+            if not f.is_file() or f.stat().st_size==0: raise ValueError(f"Missing or empty chromosome VCF: {f}")
+            by[chrom]=f
+        missing=set(expected)-set(by);unexpected=set(by)-set(expected)
+        if missing or unexpected: raise ValueError(f"Incomplete chromosome set for {s}: missing={sorted(missing)}, unexpected={sorted(unexpected)}")
+        # DeepVariant already applies haploid_contigs outside PAR. Preserve its GT,
+        # likelihoods and PAR calls together; no regex-based genotype rewriting.
+        ordered=[by[c] for c in expected]
+        final=f"{s}.WGS.final.vcf.gz"
+        run(tool("bcftools","bcftools concat -a "+" ".join(q(x) for x in ordered)+f" -O z -o {q(final)}"))
+        run(tool("bcftools",f"tabix -f -p vcf {q(final)}"))
+        Path(f"{s}.completeness.json").write_text(json.dumps({"sample":s,"sex":sex,"expected_chromosomes":expected,"observed_chromosomes":list(by),"status":"complete","genotype_policy":"preserve_deepvariant"},indent=2)+"\n")
     elif a.stage=="deconstruct":
         gbz=v[0]; raw=f"{s}.gbz.raw.vcf"; gz=f"{s}.gbz.vcf.gz"; panel=f"{s}.pangenie_input.vcf"
         run(tool("vg",f"vg deconstruct -L 0.75 -t {t} -v {q(gbz)} -P {q(C['path_prefix'])}")+f" > {q(raw)}"); run(f"sed 's/{C['path_prefix']}//g' {q(raw)} | "+tool("bcftools",f"bgzip --threads {t}")+f" > {q(gz)}"); run(tool("bcftools",f"tabix {q(gz)}")); Path(raw).unlink()
         chroms=','.join(C['chromosomes']); one=tool("bcftools",f"bcftools view --threads {t} -r {q(chroms)} -e 'F_MISSING > 0.2' -s {q('^'+C['exclude_graph_sample'])} --force-samples {q(gz)}"); two=tool("bcftools",f"bcftools view --threads {t} --min-ac 1"); three=tool("bcftools",f"bcftools view --threads {t} --trim-alt-alleles")
         run(one+" | "+two+" | "+three+f" > {q(panel)}")
+        Path(f"{s}.panel.json").write_text(json.dumps(inspect_panel(panel),indent=2)+"\n")
     elif a.stage=="pangenie":
-        panel,r1,r2=v; prefix=f"{s}.pangenie_input"; run(tool("pangenie",f"PanGenie-index -r {q(C['ref'])} -v {q(panel)} -o {q(prefix)} -t 16"))
-        run(fifo(f"zcat -f {q(r1)} {q(r2)}",tool("pangenie",f"PanGenie -f {q(prefix)} -i reads.fq -s {q(s)} -o {q(s)} -t 24 -j 24")))
+        panel,r1,r2=v; prefix=f"{s}.pangenie_input"; run(tool("pangenie",f"PanGenie-index -r {q(C['ref'])} -v {q(panel)} -o {q(prefix)} -t {t}"))
+        run(fifo(f"zcat -f {q(r1)} {q(r2)}",tool("pangenie",f"PanGenie -f {q(prefix)} -i reads.fq -s {q(s)} -o {q(s)} -t {t} -j {t}")))
         output=Path(f"{s}_genotyping.vcf")
         if not output.is_file() or output.stat().st_size==0: raise FileNotFoundError(output)
 if __name__=="__main__": main()

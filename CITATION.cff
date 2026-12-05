@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "Please cite the Pan4NGS software snapshot used in your analysis. A manuscript DOI has not been assigned in this record."
+title: "Pan4NGS"
+type: software
+version: "0.3.0"
+authors:
+  - name: "Pan4NGS contributors"
+repository-code: "https://github.com/Shuhua-Group/Pan4NGS"
+license: MIT
