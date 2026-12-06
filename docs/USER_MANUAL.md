@@ -15,7 +15,7 @@ You need:
 - A matching **CHM13v2 resource set**: reference FASTA, cleaned reference FASTA, pangenome GBZ, haplotype index and PAR BED.
 - Paired-end FASTQ files, or GRCh38-aligned BAM/CRAM files from which paired reads can be extracted.
 
-Reference data, container images and sequencing reads are supplied separately. The example paths are placeholders. If you do not yet have the CHM13 graph and matching references, obtain them from your project administrator before starting; these assets are pending release. See the [resource status and preparation guide](../resources/README.md).
+Download the CHM13v2-based CPC2 graph from [CPC Phase II](https://pog.fudan.edu.cn/cpc/#/phaseii). Use a matching GBZ and haplotype index from the same resource set. Reference files, container images and sequencing reads are supplied separately; replace all example paths with paths to your actual files. See the [resource preparation guide](../resources/README.md) for the required files and checksum checks.
 
 The default request is **24 CPUs and 160 GB RAM per task**. Confirm that your cluster allows these requests. A local server must have capacity for concurrently running tasks as well as enough disk space for reads, alignments and work files.
 

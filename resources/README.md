@@ -1,9 +1,12 @@
 # Reference and software resources
 
-The CHM13v2-anchored CPC2 graph, matching haplotype index, reference FASTAs,
-PAR intervals and production container set are **pending release**. Download
-locations, checksums and tested tool versions will be added when those assets
-are released. `RELEASE_STATUS.json` records this explicitly.
+**CPC2 graph download:** [CPC Phase II](https://pog.fudan.edu.cn/cpc/#/phaseii).
+
+Select the graph based on CHM13v2 coordinates and use a matching GBZ/haplotype
+index pair. This is the project download page, rather than a pinned individual
+asset URL. Approved asset filenames, checksums and production container/tool
+versions still need to be recorded for a reproducible run.
+`RELEASE_STATUS.json` records the download entry and remaining manifest status.
 
 To prepare a run with resources you already have:
 

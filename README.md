@@ -8,7 +8,7 @@ Read k-mers counted with KMC guide haplotype sampling from CPC2 using `vg haplot
 
 ## Get started
 
-**Version 0.3.0 · pre-release.** Use a Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17 and Python ≥3.9. You also need matching CHM13v2 graph/reference resources and the configured bioinformatics tools or container images; the CPC2/reference/container set is **pending release** ([resource status](resources/README.md)).
+**Version 0.3.0 · pre-release.** Use a Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17 and Python ≥3.9. Download the CHM13v2-based CPC2 graph from [CPC Phase II](https://pog.fudan.edu.cn/cpc/#/phaseii). You also need matching reference files, a haplotype index and the configured tools or container images; see the [resource guide](resources/README.md).
 
 ### 1. Get the pipeline
 

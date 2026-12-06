@@ -18,11 +18,9 @@ claim is implied by the checks below.
 - GitHub Actions are pinned to source commits and the workflow has read-only
   repository permissions. Test dependencies are in `requirements-test.txt`.
 
-## Pending resource release
+## Resource manifest and production validation
 
-The CPC2/reference/container set is not released. Its immutable identities,
-tested production tool versions and independent whole-genome validation cannot
-be supplied yet. See [resource status](../resources/RELEASE_STATUS.json).
+The CPC2 graph download entry is available at [CPC Phase II](https://pog.fudan.edu.cn/cpc/#/phaseii). Approved immutable graph/reference/container identities, tested production tool versions and independent whole-genome validation remain to be recorded. See [resource status](../resources/RELEASE_STATUS.json).
 
 The following remain unqualified:
 

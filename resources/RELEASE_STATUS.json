@@ -2,11 +2,12 @@
   "schema_version": 1,
   "pipeline_version": "0.3.0",
   "resource_name": "CHM13v2-anchored CPC2 pangenome resource set",
-  "status": "pending_release",
+  "status": "resource_manifest_pending",
   "accession": null,
-  "download_url": null,
+  "download_url": "https://pog.fudan.edu.cn/cpc/#/phaseii",
   "approved_resource_lock": null,
   "approved_tool_versions": null,
-  "biological_benchmark": "pending_resource_release",
-  "note": "CPC2/reference/container assets have not been released. No placeholder value is an approved identity or download location. The MIT license covers this software, not separately distributed resources or third-party tools."
+  "biological_benchmark": "pending_validation",
+  "note": "CPC2 graph download entry provided by the project owner. Exact graph/reference identities, approved resource lock and tested production tool/container versions remain to be recorded. The MIT license covers this software, not separately distributed resources or third-party tools.",
+  "download_url_type": "project_download_page"
 }

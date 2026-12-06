@@ -18,8 +18,9 @@ not relabelled as validation of these changes.
   RAM against allocated memory. Limit resource checks to the selected branch.
 - Add semantic VCF regression tests, Nextflow stub integration CI, resource
   preflight/lock tooling, MIT licensing and software citation metadata.
-- CPC2/reference/container resources are pending release. A real whole-genome
-  benchmark and production compatibility matrix remain pending those assets.
+- CPC2 graph download entry: https://pog.fudan.edu.cn/cpc/#/phaseii. Approved
+  resource/container identities, a real whole-genome benchmark and a production
+  compatibility matrix remain to be recorded.
 
 Pre-correction local snapshot: `a3cbd0b83f691ebdc80c9705cb3d0ed6fedf4157`.
 Pre-correction remote snapshot: `1b7eb3d24358a909b0d295e16ea17ad8ec8a7714`.
