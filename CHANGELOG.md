@@ -1,5 +1,11 @@
 # Change log
 
+## 0.3.0 — 7 December 2026 correction
+
+- Remove the undefined `input_sex` argument from `DV_SEX`; use the upstream
+  sex file for sex-chromosome calling. Add a non-stub Nextflow command test.
+  The software version remains 0.3.0.
+
 ## 0.3.0 — private development corrections, 6 December 2026
 
 The software version remains 0.3.0 at the project owner's request. Identify each

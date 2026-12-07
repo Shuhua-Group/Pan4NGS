@@ -148,7 +148,7 @@ process DV_SEX {
     output:
     tuple val(id), val(chr), path(sexfile), path("${id}.${chr}.giraffe_dv.vcf.gz"), path("${id}.${chr}.giraffe_dv.vcf.gz.tbi"), path("${id}.${chr}.giraffe_dv.g.vcf.gz"), path("${id}.${chr}.giraffe_dv.g.vcf.gz.tbi")
     script:
-    """pan4ngs-stage dv_sex --sex '${input_sex}' --config '${cfg}' --id '${id}' --cpus ${task.cpus} --chr '${chr}' --inputs '${bam}' '${bai}' '${sexfile}'"""
+    """pan4ngs-stage dv_sex --config '${cfg}' --id '${id}' --cpus ${task.cpus} --chr '${chr}' --inputs '${bam}' '${bai}' '${sexfile}'"""
     stub:
     """touch ${id}.${chr}.giraffe_dv.vcf.gz ${id}.${chr}.giraffe_dv.vcf.gz.tbi ${id}.${chr}.giraffe_dv.g.vcf.gz ${id}.${chr}.giraffe_dv.g.vcf.gz.tbi"""
 }
