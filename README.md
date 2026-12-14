@@ -83,7 +83,9 @@ For troubleshooting and complete usage instructions, see the **[Pan4NGS user gui
 
 If you use Pan4NGS, please cite the software and record the exact Git commit used:
 
-> Pan4NGS contributors. *Pan4NGS*, version 0.3.0. Software.
+> Pan4NGS contributors. (2026). *Pan4NGS* (version 0.3.0). Zenodo. [https://doi.org/10.5281/zenodo.25198909](https://doi.org/10.5281/zenodo.25198909)
+
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25198909.svg)](https://doi.org/10.5281/zenodo.25198909)
 
 Machine-readable citation information is available in [CITATION.cff](CITATION.cff). The code is distributed under the [MIT license](LICENSE).
 

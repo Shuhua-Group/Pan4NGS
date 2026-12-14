@@ -3,6 +3,9 @@ message: "If you use Pan4NGS, please cite this software and record the exact Git
 title: "Pan4NGS"
 type: software
 version: "0.3.0"
+doi: "10.5281/zenodo.25198909"
+date-released: "2026-12-14"
+url: "https://doi.org/10.5281/zenodo.25198909"
 authors:
   - name: "Pan4NGS contributors"
 repository-code: "https://github.com/Shuhua-Group/Pan4NGS"
