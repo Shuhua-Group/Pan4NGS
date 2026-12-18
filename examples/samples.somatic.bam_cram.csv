@@ -1,0 +1,3 @@
+sample,sex,fastq_1,fastq_2,alignment
+CASE01_T,auto,,,/absolute/reads/CASE01_T.bam
+CASE01_N,auto,,,/absolute/reads/CASE01_N.cram

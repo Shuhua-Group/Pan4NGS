@@ -31,12 +31,12 @@ set -e
 producer=''
 [[ "$consumer_rc" -eq 0 && "$producer_rc" -eq 0 ]]
 '''
-def make_chunks(sample,r1s,r2s):
+def make_chunks(sample,r1s,r2s,cpus):
     r1=f"{sample}.combined_R1.fastq.gz"; r2=f"{sample}.combined_R2.fastq.gz"
     run("cat "+" ".join(q(x) for x in r1s)+f" > {q(r1)}")
     run("cat "+" ".join(q(x) for x in r2s)+f" > {q(r2)}")
     Path("chunks").mkdir()
-    lines=int(C["reads_per_chunk"])*4; pigz=tool("pigz",f"pigz -p {min(int(C.get('compression_cpus',4)),t)}")
+    lines=int(C["reads_per_chunk"])*4; pigz=tool("pigz",f"pigz -p {min(int(C.get('compression_cpus',4)),cpus)}")
     for fq,prefix in [(r1,"chunks/r1.part"),(r2,"chunks/r2.part")]:
         run(f"zcat {q(fq)} | split -l {lines} -d -a 3 --filter={q(pigz+' > $FILE.fq.gz')} - {q(prefix)}")
     n1=len(list(Path("chunks").glob("r1.part*.fq.gz"))); n2=len(list(Path("chunks").glob("r2.part*.fq.gz")))
@@ -84,7 +84,7 @@ def main():
     if a.stage=="prep":
         if a.input_type=="fastq":
             if not v or len(v)%2: raise ValueError("equal R1/R2 lists required")
-            half=len(v)//2; make_chunks(s,v[:half],v[half:])
+            half=len(v)//2; make_chunks(s,v[:half],v[half:],t)
         else:
             alignment=v[0]; refarg=""
             if alignment.endswith(".cram"):
@@ -102,7 +102,7 @@ def main():
         Path("scratch_file.txt").write_text(v[0]+"\n"+v[1]+"\n")
         run(tool("kmc",f"kmc -k{int(C['kmer_length'])} -m{int(C['kmc_ram'])} -okff -t{t} @scratch_file.txt {q(s)}_kmc .")); Path("scratch_file.txt").unlink()
     elif a.stage=="hap":
-        kff,gbz,hapl=v
+        kff,gbz,hapl=v if len(v)==3 else (v[0],C["graph_gbz"],C["graph_hapl"])
         run(tool("vg",f"vg haplotypes -v 2 -t {t} -i {q(hapl)} -k {q(kff)} --include-reference --diploid-sampling -g {q(s)}.gbz {q(gbz)}"))
     elif a.stage=="index":
         gbz=v[0]

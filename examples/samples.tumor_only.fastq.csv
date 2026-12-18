@@ -1,0 +1,2 @@
+sample,sex,fastq_1,fastq_2,alignment
+CASE02_T,auto,/absolute/reads/CASE02_T.R1.fastq.gz,/absolute/reads/CASE02_T.R2.fastq.gz,

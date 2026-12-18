@@ -29,8 +29,15 @@ jobs:
         run: python tests/check_dv_sex.py --nextflow nextflow --output "$RUNNER_TEMP/pan4ngs-dv-sex-tests"
       - name: Four input/workflow combinations and validation failures
         run: python tests/check_input_modes.py --nextflow nextflow --output "$RUNNER_TEMP/pan4ngs-stub-tests"
+      - name: Somatic input designs, routing, and rejection tests
+        run: python tests/check_somatic_modes.py --nextflow nextflow --output "$RUNNER_TEMP/pan4ngs-somatic-tests"
+      - name: Somatic command interpolation (non-stub, mock executables)
+        run: python tests/check_somatic_commands.py --nextflow nextflow --output "$RUNNER_TEMP/pan4ngs-somatic-commands"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: nextflow-stub-evidence
-          path: ${{ runner.temp }}/pan4ngs-stub-tests
+          path: |
+            ${{ runner.temp }}/pan4ngs-stub-tests
+            ${{ runner.temp }}/pan4ngs-somatic-tests
+            ${{ runner.temp }}/pan4ngs-somatic-commands

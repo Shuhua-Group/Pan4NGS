@@ -1,23 +1,37 @@
 nextflow.enable.dsl=2
 include { PREP; KMC; HAP; INDEX; MAP; SURJECT; SEX; SPLIT_LEFT; ABRA2; DV_AUTO; DV_SEX; POSTPROCESS; DECONSTRUCT; PANGENIE } from './modules/stages'
+include { SOMATIC } from './workflows/somatic'
 
 workflow {
+    if (!(params.analysis_type in ['germline','somatic'])) error 'Use --analysis_type germline OR somatic'
+    if (params.analysis_type=='somatic' && !params.pairs) error 'Somatic analysis requires --pairs pairs.csv (normal may be empty for tumor-only)'
     if (!(params.variant_type in ['snv_indel','sv'])) error 'Required: --variant_type snv_indel OR --variant_type sv'
     if (!(params.input_type in ['fastq','bam_cram'])) error 'Required: --input_type fastq OR --input_type bam_cram'
     if (!params.input || !params.resources) error 'Required: --input samples.csv --resources resources.json'
     cfg=file(params.resources,checkIfExists:true)
     def c=new groovy.json.JsonSlurper().parseText(cfg.text)
     def required=['ref','graph_gbz','graph_hapl','path_prefix','chromosomes','reads_per_chunk','kmer_length','kmc_ram','exclude_graph_sample']
-    if (params.variant_type=='snv_indel') required += ['ref_clean','par_bed','autosomes','expansion_bases']
+    if (params.analysis_type=='germline' && params.variant_type=='snv_indel') required += ['ref_clean','par_bed','autosomes','expansion_bases']
     required.each { if (!c.containsKey(it)) error "Missing resource setting: $it" }
     ['reads_per_chunk','kmer_length','kmc_ram'].each { if (!(c[it] instanceof Number) || c[it]<=0) error "Resource setting must be positive: $it" }
     if (!(c.chromosomes instanceof List) || !c.chromosomes || c.chromosomes.unique(false).size()!=c.chromosomes.size()) error 'chromosomes must be a nonempty unique list'
-    if (params.variant_type=='snv_indel' && (!('chrX' in c.chromosomes) || !c.chromosomes.any{it in (c.autosomes+['chrM'])})) error 'SNV/Indel requires chrX and at least one configured autosome/chrM'
+    if (params.analysis_type=='germline' && params.variant_type=='snv_indel' && (!('chrX' in c.chromosomes) || !c.chromosomes.any{it in (c.autosomes+['chrM'])})) error 'SNV/Indel requires chrX and at least one configured autosome/chrM'
     params.graph_gbz=c.graph_gbz; params.graph_hapl=c.graph_hapl
     def refs=[c.ref,c.ref+'.fai',c.graph_gbz,c.graph_hapl]
-    if (params.variant_type=='snv_indel') refs += [c.ref.replaceFirst(/\.[^.]+$/,'.dict'),c.ref_clean,c.ref_clean+'.fai',c.par_bed]
+    if (params.analysis_type=='germline' && params.variant_type=='snv_indel') refs += [c.ref.replaceFirst(/\.[^.]+$/,'.dict'),c.ref_clean,c.ref_clean+'.fai',c.par_bed]
     if (c.input_cram_ref) refs += [c.input_cram_ref,c.input_cram_ref+'.fai']
     def imageNames=['samtools','pigz','kmc','vg'] + (params.variant_type=='sv' ? ['bcftools','pangenie'] : ['freebayes','gatk3','bedtools','abra2','deepvariant','bcftools'])
+    if (params.analysis_type=='somatic') {
+        if (!c.somatic_ref || c.somatic_reference_build!='CHM13v2.0') error 'Somatic resources require somatic_ref and somatic_reference_build: CHM13v2.0'
+        refs += [c.somatic_ref,c.somatic_ref+'.fai']
+        if (params.variant_type=='snv_indel') {
+            refs += c.somatic_ref.replaceFirst(/\.[^.]+$/,'.dict')
+            ['somatic_germline_resource','somatic_pon','somatic_contamination_sites'].each { key ->
+                if (c[key]) refs += [c[key],c[key]+'.tbi']
+            }
+        }
+        imageNames=['samtools','pigz','kmc','vg'] + (params.variant_type=='sv' ? ['manta'] : ['gatk4'])
+    }
     if (c.images) refs += imageNames.findAll{c.images[it]}.collect{c.images[it]}
     resources=Channel.value(refs.unique().collect{file(it,checkIfExists:true)})
     def seen=new HashSet()
@@ -44,6 +58,9 @@ workflow {
             tuple(id,sex,reads)
         }
     }
+    if (params.analysis_type=='somatic') {
+        SOMATIC(samples,Channel.value(cfg),resources,Channel.value(file(c.graph_gbz,checkIfExists:true)))
+    } else {
     PREP(samples,Channel.value(cfg),resources)
     KMC(PREP.out,Channel.value(cfg),resources)
     HAP(KMC.out,Channel.value(cfg),resources)
@@ -72,5 +89,6 @@ workflow {
         sex_files=SEX.out.classified.map{id,sexfile,bam,bai -> tuple(id,sexfile)}
         post_inputs=auto_vcfs.join(sex_vcfs).join(sex_files).map{id,autos,auto_indexes,sexes,sex_indexes,sexfile -> tuple(id,sexfile,autos,sexes,auto_indexes,sex_indexes)}
         POSTPROCESS(post_inputs,Channel.value(cfg),resources)
+    }
     }
 }

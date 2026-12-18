@@ -36,7 +36,7 @@ process HAP {
     output:
     tuple val(id), val(sex), path(r1), path(r2), path(chunks), path("${id}.gbz")
     script:
-    """pan4ngs-stage hap --config '${cfg}' --id '${id}' --cpus ${task.cpus} --inputs '${kff}' '${params.graph_gbz}' '${params.graph_hapl}'"""
+    """pan4ngs-stage hap --config '${cfg}' --id '${id}' --cpus ${task.cpus} --inputs '${kff}'"""
     stub:
     """touch ${id}.gbz"""
 }

@@ -36,7 +36,11 @@ Record these details before a production release:
 
 Retain the current graph-sampling and panel-filter policy when comparing with a
 frozen benchmark. A personalized panel is not the complete CPC2 allele universe.
-Do not reuse old accuracy results as validation of the corrected 0.3.0 snapshot.
+Do not reuse older accuracy results as validation of this development snapshot.
 
 Third-party tool and resource licenses remain separate from the software MIT
 license. This repository does not redistribute the pending reference assets.
+
+## Somatic development resources
+
+For `--analysis_type somatic`, use `examples/resources.somatic.json` and the [somatic quick start](../docs/SOMATIC_QUICK_START.md). GATK 4 and Manta are separate tool images; all caller resources use CHM13 coordinates. Add `--analysis-type somatic` to `pan4ngs-preflight` to inventory/hash the somatic FASTA, dictionary, optional VCF/index resources and relevant images. This verifies file identity, not biological accuracy or tool compatibility.

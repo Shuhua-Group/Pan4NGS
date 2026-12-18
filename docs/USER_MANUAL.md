@@ -1,8 +1,10 @@
 # Pan4NGS user guide
 
+**Somatic extension:** matched tumor–normal and tumor-only SNV/Indel (Mutect2) and SV (Manta) are available with `--analysis_type somatic`. See the [somatic quick start](SOMATIC_QUICK_START.md). The somatic extension is a development implementation and has not undergone real tumor-data validation. The instructions below describe the existing germline workflow.
+
 Pan4NGS is a Nextflow DSL2 pipeline for germline SNV/Indel calling and genotyping of SVs and CNVs represented in the CHM13v2-anchored CPC2 pangenome. Starting from paired-end FASTQ or GRCh38-aligned BAM/CRAM read sources, it builds sample-specific pangenome graphs, calls SNVs and indels with DeepVariant, and genotypes graph-represented SVs and CNVs with PanGenie, reporting variants in CHM13v2 coordinates.
 
-**Version:** 0.3.0 pre-release · **Platform:** Linux
+**Version:** 0.4.0-dev development snapshot · **Platform:** Linux
 
 For your first run, start with one sample and follow steps 1–5. You will create two files: `resources.json` (reference and software paths) and `samples.csv` (your reads).
 
@@ -24,7 +26,7 @@ The default request is **24 CPUs and 160 GB RAM per task**. Confirm that your cl
 ```bash
 git clone https://github.com/Shuhua-Group/Pan4NGS.git
 cd Pan4NGS
-chmod +x bin/pan4ngs-stage bin/run-snv-indel bin/run-sv
+chmod +x bin/pan4ngs-stage bin/pan4ngs-somatic bin/run-snv-indel bin/run-sv
 ```
 
 Run the remaining commands from this directory. If cloning a private repository fails, sign in to GitHub with an account that has access.

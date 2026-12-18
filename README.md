@@ -1,5 +1,7 @@
 # Pan4NGS
 
+**Somatic extension:** matched tumor–normal and tumor-only SNV/Indel (Mutect2) and SV (Manta) are available with `--analysis_type somatic`. See the [somatic quick start](docs/SOMATIC_QUICK_START.md). The somatic extension is a development implementation and has not undergone real tumor-data validation. The instructions below describe the existing germline workflow.
+
 Pan4NGS is a Nextflow DSL2 pipeline for germline SNV/Indel calling and genotyping of SVs and CNVs represented in the CHM13v2-anchored CPC2 pangenome. Starting from paired-end FASTQ or GRCh38-aligned BAM/CRAM read sources, it builds sample-specific pangenome graphs, calls SNVs and indels with DeepVariant, and genotypes graph-represented SVs and CNVs with PanGenie, reporting variants in CHM13v2 coordinates.
 
 ![Pan4NGS workflow](docs/images/pan4ngs-workflow.svg)
@@ -8,14 +10,14 @@ Read k-mers counted with KMC guide haplotype sampling from CPC2 using `vg haplot
 
 ## Get started
 
-**Version 0.3.0 · pre-release.** Use a Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17 and Python ≥3.9. Download the CHM13v2-based CPC2 graph from [CPC Phase II](https://pog.fudan.edu.cn/cpc/#/phaseii). You also need matching reference files, a haplotype index and the configured tools or container images; see the [resource guide](resources/README.md).
+**Version 0.4.0-dev · development snapshot.** Use a Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17 and Python ≥3.9. Download the CHM13v2-based CPC2 graph from [CPC Phase II](https://pog.fudan.edu.cn/cpc/#/phaseii). You also need matching reference files, a haplotype index and the configured tools or container images; see the [resource guide](resources/README.md).
 
 ### 1. Get the pipeline
 
 ```bash
 git clone https://github.com/Shuhua-Group/Pan4NGS.git
 cd Pan4NGS
-chmod +x bin/pan4ngs-stage bin/run-snv-indel bin/run-sv
+chmod +x bin/pan4ngs-stage bin/pan4ngs-somatic bin/run-snv-indel bin/run-sv
 ```
 
 ### 2. Configure your resources and reads
@@ -81,7 +83,7 @@ For troubleshooting and complete usage instructions, see the **[Pan4NGS user gui
 
 ## Citation
 
-If you use Pan4NGS, please cite the software and record the exact Git commit used:
+Record the exact development snapshot or Git commit used. The following DOI identifies the archived **0.3.0 germline release**, not the 0.4.0-dev somatic extension:
 
 > Pan4NGS contributors. (2026). *Pan4NGS* (version 0.3.0). Zenodo. [https://doi.org/10.5281/zenodo.25198909](https://doi.org/10.5281/zenodo.25198909)
 

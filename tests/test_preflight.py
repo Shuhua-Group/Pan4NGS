@@ -24,4 +24,16 @@ class Preflight(unittest.TestCase):
     def test_missing_asset_is_not_ready(self):
         with tempfile.TemporaryDirectory() as folder:
             p=Path(folder);self.fixture(p);(p/'graph_hapl').unlink();r=self.run_check(p);self.assertNotEqual(r.returncode,0);self.assertEqual(json.loads((p/'out.json').read_text())['status'],'incomplete')
+class SomaticPreflight(unittest.TestCase):
+    def test_somatic_inventory_excludes_germline_tools_and_tracks_optional_vcf_index(self):
+        import importlib.machinery,importlib.util
+        loader=importlib.machinery.SourceFileLoader('preflight',str(ROOT/'bin/pan4ngs-preflight'))
+        spec=importlib.util.spec_from_loader('preflight',loader);m=importlib.util.module_from_spec(spec);loader.exec_module(m)
+        c={'ref':'/ref.fa','ref_clean':'/clean.fa','graph_gbz':'/graph.gbz','graph_hapl':'/graph.hapl','somatic_ref':'/chm13.fa','somatic_pon':'/pon.vcf.gz','images':{'gatk4':'/gatk4.sif','gatk3':'/gatk3.sif','manta':'/manta.sif','deepvariant':'/dv.sif'}}
+        inv=m.inventory(c,'snv_indel','somatic')
+        self.assertEqual(inv['somatic_ref_dict'],'/chm13.dict');self.assertEqual(inv['somatic_pon_tbi'],'/pon.vcf.gz.tbi')
+        self.assertIn('image:gatk4',inv)
+        for key in ['ref_clean','par_bed','image:gatk3','image:deepvariant','image:manta']:self.assertNotIn(key,inv)
+        sv=m.inventory(c,'sv','somatic');self.assertIn('image:manta',sv);self.assertNotIn('image:gatk4',sv);self.assertNotIn('somatic_pon',sv)
+
 if __name__=='__main__':unittest.main()

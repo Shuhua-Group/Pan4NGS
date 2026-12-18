@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "pipeline_version": "0.3.0",
+  "pipeline_version": "0.4.0-dev",
   "resource_name": "CHM13v2-anchored CPC2 pangenome resource set",
   "status": "resource_manifest_pending",
   "accession": null,
@@ -9,5 +9,7 @@
   "approved_tool_versions": null,
   "biological_benchmark": "pending_validation",
   "note": "CPC2 graph download entry provided by the project owner. Exact graph/reference identities, approved resource lock and tested production tool/container versions remain to be recorded. The MIT license covers this software, not separately distributed resources or third-party tools.",
-  "download_url_type": "project_download_page"
+  "download_url_type": "project_download_page",
+  "somatic_benchmark": "not_run",
+  "somatic_production_tool_versions": null
 }

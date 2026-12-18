@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""Somatic-only preparation and caller execution. No germline postprocessing."""
+import argparse
+import gzip
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+
+
+def q(value):
+    return shlex.quote(str(value))
+
+
+def run(command):
+    print(command, flush=True)
+    subprocess.run(['bash', '-euo', 'pipefail', '-c', command], check=True)
+
+
+def tool(config, name, command):
+    image = config.get('images', {}).get(name)
+    if not image:
+        return command
+    binds = set(filter(None, config.get('bind', '').split(',')))
+    binds.add(str(Path.cwd()))
+    for folder in [Path.cwd(), Path('resources'), Path('reads'), Path('alignments')]:
+        if folder.exists():
+            for item in folder.iterdir():
+                if item.is_file():
+                    binds.add(str(item.resolve().parent))
+    return f"{q(config.get('runtime', 'singularity'))} exec --bind {q(','.join(sorted(binds)))} {q(image)} {command}"
+
+
+def capture(config, name, command):
+    return subprocess.check_output(['bash', '-euo', 'pipefail', '-c', tool(config, name, command)], text=True)
+
+
+def read_fai(path):
+    result = {}
+    for line in Path(path).read_text().splitlines():
+        fields = line.split('\t')
+        if len(fields) < 2 or fields[0] in result or int(fields[1]) <= 0:
+            raise ValueError('Invalid or duplicate FAI record')
+        result[fields[0]] = int(fields[1])
+    if not result:
+        raise ValueError('Empty reference FAI')
+    return result
+
+
+def cigar_m(cigar):
+    """Manta requires M in place of =/X; preserve query/reference spans."""
+    if cigar == '*':
+        return cigar
+    pieces = re.findall(r'(\d+)([MIDNSHP=X])', cigar)
+    if ''.join(n + op for n, op in pieces) != cigar or any(int(n) <= 0 for n, op in pieces):
+        raise ValueError(f'Invalid CIGAR: {cigar}')
+    merged = []
+    for n, op in pieces:
+        op = 'M' if op in '=X' else op
+        if merged and merged[-1][1] == op:
+            merged[-1] = (merged[-1][0] + int(n), op)
+        else:
+            merged.append((int(n), op))
+    return ''.join(str(n) + op for n, op in merged)
+
+
+def normalize_sam(source, target, reference, prefix, sample):
+    """Rename coordinate fields only; keep QNAME, flags, sequence and evidence.
+
+    Emit SQ records in FASTA order, including reference-only contigs. Record SA,
+    OA, XA, CC and MC coordinates/CIGARs are normalized alongside RNAME/RNEXT.
+    This is a naming conversion, never a coordinate liftover.
+    """
+    headers = []
+    seen = set()
+    started = False
+    count = 0
+
+    def contig(name):
+        if name in ('*', '='):
+            return name
+        normalized = name[len(prefix):] if prefix and name.startswith(prefix) else name
+        if normalized not in reference:
+            raise ValueError(f'BAM contig absent from somatic reference: {name}')
+        return normalized
+
+    def emit_header():
+        if not seen:
+            raise ValueError('Surjected SAM has no sequence dictionary')
+        for line in headers:
+            if line.startswith('@HD\t'):
+                target.write(line)
+        for name, length in reference.items():
+            target.write(f'@SQ\tSN:{name}\tLN:{length}\n')
+        target.write(f'@RG\tID:{sample}\tSM:{sample}\tLB:{sample}\n')
+        for line in headers:
+            if not line.startswith(('@HD\t', '@SQ\t', '@RG\t')):
+                target.write(line)
+
+    for line in source:
+        if line.startswith('@') and not started:
+            if line.startswith('@SQ\t'):
+                fields = dict(part.split(':', 1) for part in line.rstrip('\n').split('\t')[1:])
+                name = contig(fields['SN'])
+                if name in seen or int(fields['LN']) != reference[name]:
+                    raise ValueError(f'Reference length mismatch or duplicate contig: {name}')
+                seen.add(name)
+            headers.append(line)
+            continue
+        if not started:
+            emit_header()
+            started = True
+        fields = line.rstrip('\n').split('\t')
+        if len(fields) < 11:
+            raise ValueError('Malformed SAM record')
+        fields[2], fields[6] = contig(fields[2]), contig(fields[6])
+        fields[5] = cigar_m(fields[5])
+        if '=' in fields[9] or (fields[9] == '*' and not int(fields[1]) & 4):
+            raise ValueError('Somatic callers require explicit sequence for mapped reads')
+        if fields[10] != '*' and any(ord(c) - 33 > 70 or ord(c) < 33 for c in fields[10]):
+            raise ValueError('Base qualities outside Manta-compatible Phred 0..70')
+        tags = []
+        for tag in fields[11:]:
+            if tag.startswith('RG:'):
+                continue
+            if tag.startswith(('SA:Z:', 'OA:Z:', 'XA:Z:')):
+                kind, typ, value = tag.split(':', 2)
+                entries = []
+                for entry in value.rstrip(';').split(';'):
+                    if not entry:
+                        continue
+                    values = entry.split(',')
+                    expected = 4 if kind == 'XA' else 6
+                    if len(values) != expected:
+                        raise ValueError(f'Malformed {kind} tag')
+                    values[0] = contig(values[0])
+                    ci = 2 if kind == 'XA' else 3
+                    values[ci] = cigar_m(values[ci])
+                    entries.append(','.join(values))
+                tag = f'{kind}:{typ}:' + ';'.join(entries) + ';'
+            elif tag.startswith('MC:Z:'):
+                tag = 'MC:Z:' + cigar_m(tag[5:])
+            elif tag.startswith('CC:Z:'):
+                tag = 'CC:Z:' + contig(tag[5:])
+            tags.append(tag)
+        target.write('\t'.join(fields[:11] + tags + [f'RG:Z:{sample}']) + '\n')
+        count += 1
+    if not started:
+        emit_header()
+    if not count:
+        raise ValueError('No alignment records in surjected SAM')
+
+
+def validate_vcf_dictionary(path, reference):
+    opener = gzip.open if str(path).endswith('.gz') else open
+    seen = set()
+    with opener(path, 'rt') as stream:
+        for line in stream:
+            if line.startswith('##contig=<'):
+                name = re.search(r'(?:<|,)ID=([^,>]+)', line)
+                length = re.search(r'(?:<|,)length=(\d+)', line, re.I)
+                if not name or not length or name[1] not in reference or int(length[1]) != reference[name[1]]:
+                    raise ValueError(f'Optional VCF reference mismatch or missing contig length: {path}')
+                if name[1] in seen:
+                    raise ValueError(f'Duplicate contig header: {path}')
+                seen.add(name[1])
+            if line.startswith('#CHROM'):
+                break
+    if not seen:
+        raise ValueError(f'Optional VCF requires a matching contig dictionary: {path}')
+
+
+def validate_bam(config, path, sample, reference):
+    run(tool(config, 'samtools', f'samtools quickcheck -v {q(path)}'))
+    header = capture(config, 'samtools', f'samtools view -H {q(path)}')
+    names, dictionaries, order = set(), {}, []
+    for line in header.splitlines():
+        if line.startswith(('@SQ\t', '@RG\t')):
+            tags = dict(x.split(':', 1) for x in line.split('\t')[1:])
+            if line.startswith('@SQ'):
+                dictionaries[tags['SN']] = int(tags['LN']); order.append(tags['SN'])
+            elif 'SM' in tags:
+                names.add(tags['SM'])
+        elif line.startswith('@HD\t') and 'SO:coordinate' not in line.split('\t'):
+            raise ValueError('Somatic BAM is not coordinate sorted')
+    if names != {sample} or dictionaries != reference or order != list(reference):
+        raise ValueError(f'BAM sample/reference dictionary mismatch: {path}, expected SM={sample}')
+
+
+def require_outputs(paths):
+    for path in paths:
+        if not Path(path).is_file() or Path(path).stat().st_size == 0:
+            raise RuntimeError(f'Missing or empty caller output: {path}')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('stage', choices=['bam', 'normalize', 'mutect2', 'manta'])
+    parser.add_argument('--config', required=True)
+    parser.add_argument('--id', required=True)
+    parser.add_argument('--tumor', default='')
+    parser.add_argument('--normal', default='')
+    parser.add_argument('--cpus', type=int, default=24)
+    parser.add_argument('--memory-gb', type=float, default=160)
+    parser.add_argument('--inputs', nargs='*', default=[])
+    a = parser.parse_args()
+    c = json.loads(Path(a.config).read_text())
+    if a.cpus < 1 or not math.isfinite(a.memory_gb) or a.memory_gb < 2:
+        raise ValueError('Somatic tasks require >=1 CPU and >=2 GB memory')
+    if c.get('somatic_reference_build') != 'CHM13v2.0':
+        raise ValueError('somatic_reference_build must be CHM13v2.0')
+    ref = c['somatic_ref']; reference = read_fai(ref + '.fai')
+    if a.stage == 'normalize':
+        normalize_sam(sys.stdin, sys.stdout, reference, c['path_prefix'], a.id)
+        return
+    sid = a.id; t = a.cpus
+    provenance = {'case': sid, 'stage': a.stage, 'reference_build': c['somatic_reference_build'],
+                  'reference': ref, 'reference_fai_sha256': hashlib.sha256(Path(ref+'.fai').read_bytes()).hexdigest(),
+                  'config_sha256': hashlib.sha256(Path(a.config).read_bytes()).hexdigest(),
+                  'requested_cpus': t, 'requested_memory_gb': a.memory_gb, 'images': c.get('images', {})}
+    if a.stage == 'bam':
+        if len(a.inputs) != 2:
+            raise ValueError('BAM preparation requires GAM and matching graph')
+        gam, gbz = a.inputs
+        help_cmd = tool(c, 'vg', 'vg surject --help')
+        help_result = subprocess.run(['bash', '-c', help_cmd], capture_output=True, text=True)
+        if '--supplementary' not in help_result.stdout + help_result.stderr:
+            raise RuntimeError('Somatic preparation requires vg surject with --supplementary support; update vg (germline vg is unchanged)')
+        Path('somatic.paths.txt').write_text(''.join(c['path_prefix']+chrom+'\n' for chrom in c['chromosomes']))
+        # Use separate sequential commands to avoid concurrent tools each using task.cpus.
+        run(tool(c, 'vg', f'vg surject -F somatic.paths.txt -x {q(gbz)} -t {t} --bam-output --sample {q(sid)} --read-group {q(sid)} --interleaved --supplementary --max-frag-len 3000 {q(gam)}') + ' > projected.bam')
+        normalize = f'{q(sys.executable)} {q(Path(__file__).resolve())} normalize --config {q(a.config)} --id {q(sid)}'
+        # Stream SAM text; no FASTQ or SAM text is written to disk.
+        run(tool(c, 'samtools', 'samtools view -h projected.bam') + ' | ' + normalize + ' | ' + tool(c, 'samtools', 'samtools view -b -o normalized.bam -'))
+        Path('projected.bam').unlink()
+        extra_threads = max(0, t - 1)
+        sort_mb = max(32, math.floor(a.memory_gb * 1024 * .6 / t))
+        run(tool(c, 'samtools', f'samtools sort -n -@ {extra_threads} -m {sort_mb}M -o name_sorted.bam normalized.bam'))
+        Path('normalized.bam').unlink()
+        run(tool(c, 'samtools', f'samtools fixmate -m -@ {extra_threads} name_sorted.bam fixmate.bam'))
+        Path('name_sorted.bam').unlink()
+        run(tool(c, 'samtools', f'samtools sort -@ {extra_threads} -m {sort_mb}M -o coordinate.bam fixmate.bam'))
+        Path('fixmate.bam').unlink()
+        run(tool(c, 'samtools', f'samtools markdup -@ {extra_threads} -s -f {q(sid)}.markdup.txt coordinate.bam {q(sid)}.somatic.bam'))
+        Path('coordinate.bam').unlink()
+        run(tool(c, 'samtools', f'samtools index -@ {extra_threads} {q(sid)}.somatic.bam'))
+        validate_bam(c, f'{sid}.somatic.bam', sid, reference)
+        provenance.update({'graph': str(Path(gbz).resolve()), 'vg_version': capture(c, 'vg', 'vg version').strip(),
+                           'samtools_version': capture(c, 'samtools', 'samtools --version').splitlines()[0],
+                           'duplicates': 'marked, not removed', 'library_policy': 'one merged library per sample'})
+        Path(f'{sid}.alignment.json').write_text(json.dumps(provenance, indent=2)+'\n')
+        return
+    if not a.tumor or a.tumor == a.normal or len(a.inputs) != (4 if a.normal else 2):
+        raise ValueError('Caller requires tumor BAM/index and optional distinct matched-normal BAM/index')
+    tbam = str(Path(a.inputs[0]).resolve())
+    nbam = str(Path(a.inputs[2]).resolve()) if a.normal else None
+    for sample, bam in [(a.tumor,tbam)] + ([(a.normal,nbam)] if nbam else []):
+        validate_bam(c, bam, sample, reference)
+        if not Path(bam+'.bai').is_file():
+            raise ValueError(f'Missing adjacent BAM index: {bam}.bai')
+    provenance.update({'tumor':a.tumor,'normal':a.normal or None,'mode':'paired' if nbam else 'tumor_only',
+                       'graph_policy':'normal-derived diploid graph' if nbam else 'full input graph'})
+    if a.stage == 'mutect2':
+        out = Path(f'{sid}.mutect2'); out.mkdir()
+        heap = max(1, math.floor(a.memory_gb*.75))
+        java = f'-Xmx{heap}g -XX:ActiveProcessorCount={t}'
+        gatk = lambda command: tool(c, 'gatk4', f'gatk --java-options {q(java)} {command}')
+        optional = ''
+        for key, flag in [('somatic_germline_resource','--germline-resource'),('somatic_pon','--panel-of-normals')]:
+            if c.get(key):
+                validate_vcf_dictionary(c[key], reference)
+                optional += f' {flag} {q(c[key])}'
+        raw = out/f'{sid}.unfiltered.vcf.gz'; filtered = out/f'{sid}.filtered.vcf.gz'
+        f1r2 = out/'f1r2.tar.gz'; priors = out/'orientation-priors.tar.gz'
+        inputs = f'-I {q(tbam)}' + (f' -I {q(nbam)} -normal {q(a.normal)}' if nbam else '')
+        provenance['gatk_version'] = capture(c, 'gatk4', 'gatk --version').strip()
+        run(gatk(f'Mutect2 -R {q(ref)} {inputs}{optional} --native-pair-hmm-threads {t} --f1r2-tar-gz {q(f1r2)} -O {q(raw)}'))
+        run(gatk(f'LearnReadOrientationModel -I {q(f1r2)} -O {q(priors)}'))
+        contamination = ''
+        sites = c.get('somatic_contamination_sites')
+        if sites:
+            validate_vcf_dictionary(sites, reference)
+            for label, bam in [('tumor',tbam)] + ([('normal',nbam)] if nbam else []):
+                run(gatk(f'GetPileupSummaries -R {q(ref)} -I {q(bam)} -V {q(sites)} -L {q(sites)} -O {q(out/(label+".pileups.table"))}'))
+            matched = f' --matched-normal {q(out/"normal.pileups.table")}' if nbam else ''
+            run(gatk(f'CalculateContamination -I {q(out/"tumor.pileups.table")}{matched} -O {q(out/"contamination.table")} --tumor-segmentation {q(out/"segments.table")}'))
+            contamination = f' --contamination-table {q(out/"contamination.table")} --tumor-segmentation {q(out/"segments.table")}'
+        run(gatk(f'FilterMutectCalls -R {q(ref)} -V {q(raw)} --stats {q(str(raw)+".stats")} --orientation-bias-artifact-priors {q(priors)}{contamination} -O {q(filtered)}'))
+        require_outputs([raw,str(raw)+'.stats',filtered,str(filtered)+'.tbi',f1r2,priors])
+        provenance.update({'population_resource':c.get('somatic_germline_resource'), 'panel_of_normals':c.get('somatic_pon'),
+                           'contamination_sites':sites,'contamination_estimation':'performed' if sites else 'not performed (no matching sites supplied)',
+                           'output_semantics':'native Mutect2 candidates with FilterMutectCalls FILTER; no multiallelic splitting or PASS-only extraction'})
+    else:
+        out = Path(f'{sid}.manta')
+        normal_option = f' --normalBam {q(nbam)}' if nbam else ''
+        provenance['manta_version'] = capture(c,'manta','configManta.py --version').strip()
+        run(tool(c,'manta',f'configManta.py --tumorBam {q(tbam)}{normal_option} --referenceFasta {q(ref)} --runDir {q(out.resolve())}'))
+        run(tool(c,'manta',f'{q(out.resolve()/"runWorkflow.py")} -m local -j {t} -g {max(1,math.floor(a.memory_gb))}'))
+        vcf = out/'results'/'variants'/('somaticSV.vcf.gz' if nbam else 'tumorSV.vcf.gz')
+        require_outputs([vcf,str(vcf)+'.tbi'])
+        provenance['output_semantics'] = 'native somatic-scored SVs, retain FILTER' if nbam else 'native tumor-only SV candidates, not somatic-scored'
+    (out/'provenance.json').write_text(json.dumps(provenance,indent=2)+'\n')
+
+
+if __name__ == '__main__':
+    main()
