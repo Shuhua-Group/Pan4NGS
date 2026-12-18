@@ -1,6 +1,7 @@
 # Pan4NGS user guide
 
-**Somatic extension:** matched tumor–normal and tumor-only SNV/Indel (Mutect2) and SV (Manta) are available with `--analysis_type somatic`. See the [somatic quick start](SOMATIC_QUICK_START.md). The somatic extension is a development implementation and has not undergone real tumor-data validation. The instructions below describe the existing germline workflow.
+
+For **germline Manta SV discovery, CNVnator CNV discovery and ExpansionHunter repeat genotyping**, use the [discovery guide](GERMLINE_DISCOVERY.md). For **tumor-only Mutect2/Manta**, use the [somatic quick start](SOMATIC_QUICK_START.md). The existing DeepVariant and PanGenie instructions follow.
 
 Pan4NGS is a Nextflow DSL2 pipeline for germline SNV/Indel calling and genotyping of SVs and CNVs represented in the CHM13v2-anchored CPC2 pangenome. Starting from paired-end FASTQ or GRCh38-aligned BAM/CRAM read sources, it builds sample-specific pangenome graphs, calls SNVs and indels with DeepVariant, and genotypes graph-represented SVs and CNVs with PanGenie, reporting variants in CHM13v2 coordinates.
 

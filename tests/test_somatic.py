@@ -82,7 +82,7 @@ s.write_text('#!'+sys.executable+'\\nimport sys,json\\nfrom pathlib import Path\
   cmd=[str(ROOT/'bin/pan4ngs-somatic'),stage,'--config','config.json','--id','P1','--tumor','T','--normal','N' if paired else '', '--cpus','3','--memory-gb','8','--inputs','T.somatic.bam','T.somatic.bam.bai']
   if paired:cmd+=['N.somatic.bam','N.somatic.bam.bai']
   return subprocess.run(cmd,cwd=p,env=env,capture_output=True,text=True,timeout=20)
- def test_mutect2_modes_native_output_and_optional_contamination(self):
+ def test_mutect2_tumor_only_native_output_and_paired_rejection(self):
   for paired in [True,False]:
    for contamination in [True,False]:
     with self.subTest(paired=paired,contamination=contamination),tempfile.TemporaryDirectory() as d:
@@ -90,26 +90,32 @@ s.write_text('#!'+sys.executable+'\\nimport sys,json\\nfrom pathlib import Path\
      if contamination:
       with gzip.open(p/'sites.vcf.gz','wt') as f:f.write('##contig=<ID=chr1,length=100>\n#CHROM\tPOS\n')
       c=json.loads((p/'config.json').read_text());c.update({key:str(p/'sites.vcf.gz') for key in ['somatic_germline_resource','somatic_pon','somatic_contamination_sites']});(p/'config.json').write_text(json.dumps(c))
-     r=self.invoke(p,'mutect2',paired);self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+     r=self.invoke(p,'mutect2',paired)
+     if paired:
+      self.assertNotEqual(r.returncode,0);self.assertIn('tumor-only',r.stderr);self.assertFalse((p/'gatk.calls.jsonl').exists());continue
+     self.assertEqual(r.returncode,0,r.stdout+r.stderr)
      calls=[json.loads(line) for line in (p/'gatk.calls.jsonl').read_text().splitlines()];m2=next(x for x in calls if 'Mutect2' in x)
      self.assertEqual('-normal' in m2,paired);self.assertEqual(m2.count('-I'),2 if paired else 1)
      self.assertEqual(any('CalculateContamination' in x for x in calls),contamination)
      provenance=json.loads((p/'P1.mutect2/provenance.json').read_text());self.assertEqual(provenance['normal'],'N' if paired else None)
      self.assertEqual((p/'P1.mutect2/P1.filtered.vcf.gz').read_bytes(),b'caller native payload')
- def test_manta_distinguishes_scored_and_unscored_output(self):
+ def test_manta_tumor_only_native_output_and_paired_rejection(self):
   for paired in [True,False]:
    with self.subTest(paired=paired),tempfile.TemporaryDirectory() as d:
-    p=Path(d);self.setup(p);r=self.invoke(p,'manta',paired);self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+    p=Path(d);self.setup(p);r=self.invoke(p,'manta',paired)
+    if paired:
+     self.assertNotEqual(r.returncode,0);self.assertIn('tumor-only',r.stderr);self.assertFalse((p/'manta.calls.json').exists());continue
+    self.assertEqual(r.returncode,0,r.stdout+r.stderr)
     name='somaticSV' if paired else 'tumorSV';self.assertEqual((p/f'P1.manta/results/variants/{name}.vcf.gz').read_bytes(),b'native BND payload')
     args=json.loads((p/'manta.calls.json').read_text());self.assertEqual('--normalBam' in args,paired)
     meta=json.loads((p/'P1.manta/provenance.json').read_text());self.assertEqual('not somatic-scored' in meta['output_semantics'],not paired)
  def test_caller_failure_does_not_emit_success_provenance(self):
   with tempfile.TemporaryDirectory() as d:
-   p=Path(d);self.setup(p);r=self.invoke(p,'mutect2',True,fail=True);self.assertNotEqual(r.returncode,0);self.assertFalse((p/'P1.mutect2/provenance.json').exists())
+   p=Path(d);self.setup(p);r=self.invoke(p,'mutect2',False,fail=True);self.assertNotEqual(r.returncode,0);self.assertFalse((p/'P1.mutect2/provenance.json').exists())
  def test_wrong_sample_blocks_caller(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);self.setup(p);self.executable(p/'bin/samtools',"print('@HD\\tSO:coordinate\\n@SQ\\tSN:chr1\\tLN:100\\n@RG\\tID:wrong\\tSM:wrong')\n")
-   r=self.invoke(p,'mutect2',True);self.assertNotEqual(r.returncode,0);self.assertIn('sample/reference dictionary mismatch',r.stderr);self.assertFalse((p/'gatk.calls.jsonl').exists())
+   r=self.invoke(p,'mutect2',False);self.assertNotEqual(r.returncode,0);self.assertIn('sample/reference dictionary mismatch',r.stderr);self.assertFalse((p/'gatk.calls.jsonl').exists())
 
 class SharedPreparation(unittest.TestCase):
  def test_fastq_chunks_and_haplotype_resource_arguments(self):

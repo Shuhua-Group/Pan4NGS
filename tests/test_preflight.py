@@ -33,7 +33,19 @@ class SomaticPreflight(unittest.TestCase):
         inv=m.inventory(c,'snv_indel','somatic')
         self.assertEqual(inv['somatic_ref_dict'],'/chm13.dict');self.assertEqual(inv['somatic_pon_tbi'],'/pon.vcf.gz.tbi')
         self.assertIn('image:gatk4',inv)
-        for key in ['ref_clean','par_bed','image:gatk3','image:deepvariant','image:manta']:self.assertNotIn(key,inv)
+        for key in ['graph_hapl','ref_clean','par_bed','image:gatk3','image:deepvariant','image:manta']:self.assertNotIn(key,inv)
         sv=m.inventory(c,'sv','somatic');self.assertIn('image:manta',sv);self.assertNotIn('image:gatk4',sv);self.assertNotIn('somatic_pon',sv)
+
+
+class DiscoveryPreflight(unittest.TestCase):
+    def test_discovery_inventory_requires_only_selected_resources(self):
+        import importlib.machinery,importlib.util
+        loader=importlib.machinery.SourceFileLoader('preflight_discovery',str(ROOT/'bin/pan4ngs-preflight'))
+        spec=importlib.util.spec_from_loader('preflight_discovery',loader);m=importlib.util.module_from_spec(spec);loader.exec_module(m)
+        c={'ref':'/ref.fa','graph_gbz':'/g.gbz','graph_hapl':'/g.hapl','germline_ref':'/exact.fa','str_catalog':'/str.json','str_catalog_metadata':'/meta.json','images':{'manta':'/manta.sif','cnvnator':'/cnv.sif','expansionhunter':'/eh.sif','deepvariant':'/dv.sif'}}
+        inv=m.inventory(c,'sv_calling');self.assertEqual(inv['germline_ref_fai'],'/exact.fa.fai');self.assertIn('image:manta',inv)
+        for key in ['str_catalog','image:cnvnator','image:expansionhunter','image:deepvariant','ref_clean']:self.assertNotIn(key,inv)
+        all_branches=m.inventory(c,'discovery')
+        for key in ['str_catalog','str_catalog_metadata','image:manta','image:cnvnator','image:expansionhunter']:self.assertIn(key,all_branches)
 
 if __name__=='__main__':unittest.main()

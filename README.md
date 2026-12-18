@@ -1,12 +1,23 @@
 # Pan4NGS
 
-**Somatic extension:** matched tumor–normal and tumor-only SNV/Indel (Mutect2) and SV (Manta) are available with `--analysis_type somatic`. See the [somatic quick start](docs/SOMATIC_QUICK_START.md). The somatic extension is a development implementation and has not undergone real tumor-data validation. The instructions below describe the existing germline workflow.
-
-Pan4NGS is a Nextflow DSL2 pipeline for germline SNV/Indel calling and genotyping of SVs and CNVs represented in the CHM13v2-anchored CPC2 pangenome. Starting from paired-end FASTQ or GRCh38-aligned BAM/CRAM read sources, it builds sample-specific pangenome graphs, calls SNVs and indels with DeepVariant, and genotypes graph-represented SVs and CNVs with PanGenie, reporting variants in CHM13v2 coordinates.
+Pan4NGS is a Nextflow DSL2 pipeline built on the CPC2 pangenome, anchored to CHM13v2 reference coordinates, for germline and somatic short-read variant analysis. Starting from paired-end FASTQ or GRCh38-aligned BAM/CRAM read sources, it supports DeepVariant germline SNV/Indel calling, PanGenie graph-panel SV/CNV genotyping, Manta germline SV discovery, CNVnator autosomal CNV discovery, ExpansionHunter catalog-based repeat-length genotyping, and Mutect2/Manta tumor-only somatic analysis, reporting results in CHM13v2 coordinates.
 
 ![Pan4NGS workflow](docs/images/pan4ngs-workflow.svg)
 
-Read k-mers counted with KMC guide haplotype sampling from CPC2 using `vg haplotypes`, producing a sample-specific GBZ graph; distance and minimizer indices are then built for read mapping.
+
+## Choose an analysis
+
+| Analysis | Command options | Guide |
+|---|---|---|
+| Germline SNV/Indel | `--variant_type snv_indel` | [User manual](docs/USER_MANUAL.md) |
+| Graph-panel SV/CNV genotypes | `--variant_type sv` | [User manual](docs/USER_MANUAL.md) |
+| Germline SV discovery | `--variant_type sv_calling` | [Discovery guide](docs/GERMLINE_DISCOVERY.md) |
+| Autosomal CNV discovery | `--variant_type cnv` | [Discovery guide](docs/GERMLINE_DISCOVERY.md) |
+| Repeat-length genotyping | `--variant_type str` | [Discovery guide](docs/GERMLINE_DISCOVERY.md) |
+| All three discovery/repeat branches | `--variant_type discovery` | [Discovery guide](docs/GERMLINE_DISCOVERY.md) |
+| Tumor-only SNV/Indel or SV | `--analysis_type somatic --variant_type snv_indel` or `sv` | [Somatic quick start](docs/SOMATIC_QUICK_START.md) |
+
+Germline is the default analysis. Development extensions have engineering checks; production-tool and biological validation remain outstanding. ExpansionHunter requires a separately validated CHM13 catalog. Tumor-only Manta outputs are candidates rather than somatic-scored calls.
 
 ## Get started
 
@@ -17,7 +28,7 @@ Read k-mers counted with KMC guide haplotype sampling from CPC2 using `vg haplot
 ```bash
 git clone https://github.com/Shuhua-Group/Pan4NGS.git
 cd Pan4NGS
-chmod +x bin/pan4ngs-stage bin/pan4ngs-somatic bin/run-snv-indel bin/run-sv
+chmod +x bin/pan4ngs-stage bin/pan4ngs-somatic bin/pan4ngs-discovery bin/run-snv-indel bin/run-sv
 ```
 
 ### 2. Configure your resources and reads

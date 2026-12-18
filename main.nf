@@ -1,23 +1,28 @@
 nextflow.enable.dsl=2
 include { PREP; KMC; HAP; INDEX; MAP; SURJECT; SEX; SPLIT_LEFT; ABRA2; DV_AUTO; DV_SEX; POSTPROCESS; DECONSTRUCT; PANGENIE } from './modules/stages'
+include { EVIDENCE_BAM; GERMLINE_CALL } from './modules/discovery'
 include { SOMATIC } from './workflows/somatic'
 
 workflow {
     if (!(params.analysis_type in ['germline','somatic'])) error 'Use --analysis_type germline OR somatic'
-    if (params.analysis_type=='somatic' && !params.pairs) error 'Somatic analysis requires --pairs pairs.csv (normal may be empty for tumor-only)'
-    if (!(params.variant_type in ['snv_indel','sv'])) error 'Required: --variant_type snv_indel OR --variant_type sv'
+    if (params.analysis_type=='somatic' && !params.pairs) error 'Somatic analysis requires --pairs pairs.csv with normal empty (tumor-only)'
+    if (!(params.variant_type in ['snv_indel','sv','sv_calling','cnv','str','discovery'])) error 'Required: --variant_type snv_indel, sv, sv_calling, cnv, str or discovery'
+    if (params.analysis_type=='somatic' && !(params.variant_type in ['snv_indel','sv'])) error 'Somatic supports snv_indel or sv only'
+    def discovery=params.analysis_type=='germline' && params.variant_type in ['sv_calling','cnv','str','discovery']
     if (!(params.input_type in ['fastq','bam_cram'])) error 'Required: --input_type fastq OR --input_type bam_cram'
     if (!params.input || !params.resources) error 'Required: --input samples.csv --resources resources.json'
     cfg=file(params.resources,checkIfExists:true)
     def c=new groovy.json.JsonSlurper().parseText(cfg.text)
-    def required=['ref','graph_gbz','graph_hapl','path_prefix','chromosomes','reads_per_chunk','kmer_length','kmc_ram','exclude_graph_sample']
+    def required=['ref','graph_gbz','path_prefix','chromosomes','reads_per_chunk']
+    if (params.analysis_type=='germline') required += ['graph_hapl','kmer_length','kmc_ram','exclude_graph_sample']
     if (params.analysis_type=='germline' && params.variant_type=='snv_indel') required += ['ref_clean','par_bed','autosomes','expansion_bases']
     required.each { if (!c.containsKey(it)) error "Missing resource setting: $it" }
-    ['reads_per_chunk','kmer_length','kmc_ram'].each { if (!(c[it] instanceof Number) || c[it]<=0) error "Resource setting must be positive: $it" }
+    (params.analysis_type=='germline' ? ['reads_per_chunk','kmer_length','kmc_ram'] : ['reads_per_chunk']).each { if (!(c[it] instanceof Number) || c[it]<=0) error "Resource setting must be positive: $it" }
     if (!(c.chromosomes instanceof List) || !c.chromosomes || c.chromosomes.unique(false).size()!=c.chromosomes.size()) error 'chromosomes must be a nonempty unique list'
     if (params.analysis_type=='germline' && params.variant_type=='snv_indel' && (!('chrX' in c.chromosomes) || !c.chromosomes.any{it in (c.autosomes+['chrM'])})) error 'SNV/Indel requires chrX and at least one configured autosome/chrM'
     params.graph_gbz=c.graph_gbz; params.graph_hapl=c.graph_hapl
-    def refs=[c.ref,c.ref+'.fai',c.graph_gbz,c.graph_hapl]
+    def refs=[c.ref,c.ref+'.fai',c.graph_gbz]
+    if (params.analysis_type=='germline') refs += c.graph_hapl
     if (params.analysis_type=='germline' && params.variant_type=='snv_indel') refs += [c.ref.replaceFirst(/\.[^.]+$/,'.dict'),c.ref_clean,c.ref_clean+'.fai',c.par_bed]
     if (c.input_cram_ref) refs += [c.input_cram_ref,c.input_cram_ref+'.fai']
     def imageNames=['samtools','pigz','kmc','vg'] + (params.variant_type=='sv' ? ['bcftools','pangenie'] : ['freebayes','gatk3','bedtools','abra2','deepvariant','bcftools'])
@@ -30,7 +35,22 @@ workflow {
                 if (c[key]) refs += [c[key],c[key]+'.tbi']
             }
         }
-        imageNames=['samtools','pigz','kmc','vg'] + (params.variant_type=='sv' ? ['manta'] : ['gatk4'])
+        imageNames=['samtools','pigz','vg'] + (params.variant_type=='sv' ? ['manta'] : ['gatk4'])
+    }
+    if (discovery) {
+        if (!c.germline_ref || c.germline_reference_build!='CHM13v2.0') error 'Discovery requires germline_ref and germline_reference_build: CHM13v2.0'
+        refs += [c.germline_ref,c.germline_ref+'.fai']
+        imageNames=['samtools','pigz','kmc','vg']
+        if (params.variant_type in ['sv_calling','discovery']) imageNames += 'manta'
+        if (params.variant_type in ['cnv','discovery']) {
+            if (!(c.cnv_bin_size instanceof Integer) || c.cnv_bin_size<=0) error 'cnv_bin_size must be a positive integer'
+            if (!(c.cnv_chromosomes instanceof List) || !c.cnv_chromosomes || c.cnv_chromosomes.unique(false).size()!=c.cnv_chromosomes.size() || c.cnv_chromosomes.any{!(it in c.chromosomes) || !(it ==~ /chr([1-9]|1[0-9]|2[0-2])/)} ) error 'cnv_chromosomes must be a unique nonempty subset of projected autosomes'
+            imageNames += 'cnvnator'
+        }
+        if (params.variant_type in ['str','discovery']) {
+            if (!c.str_catalog || !c.str_catalog_metadata) error 'STR requires a CHM13 str_catalog and str_catalog_metadata'
+            refs += [c.str_catalog,c.str_catalog_metadata]; imageNames += 'expansionhunter'
+        }
     }
     if (c.images) refs += imageNames.findAll{c.images[it]}.collect{c.images[it]}
     resources=Channel.value(refs.unique().collect{file(it,checkIfExists:true)})
@@ -65,7 +85,14 @@ workflow {
     KMC(PREP.out,Channel.value(cfg),resources)
     HAP(KMC.out,Channel.value(cfg),resources)
 
-    if (params.variant_type=='sv') {
+    if (discovery) {
+        INDEX(HAP.out,Channel.value(cfg),resources)
+        MAP(INDEX.out,Channel.value(cfg),resources)
+        EVIDENCE_BAM(MAP.out,Channel.value(cfg),resources)
+        def branches=params.variant_type=='discovery' ? ['sv_calling','cnv','str'] : [params.variant_type]
+        tasks=EVIDENCE_BAM.out.flatMap { id,sex,bam,bai -> branches.collect{ branch -> tuple(id,sex,branch,bam,bai) } }
+        GERMLINE_CALL(tasks,Channel.value(cfg),resources)
+    } else if (params.variant_type=='sv') {
         deconstruct_inputs=HAP.out.map { id,sex,r1,r2,chunks,gbz -> tuple(id,sex,r1,r2,gbz) }
         DECONSTRUCT(deconstruct_inputs,Channel.value(cfg),resources)
         PANGENIE(DECONSTRUCT.out.pangenie,Channel.value(cfg),resources)

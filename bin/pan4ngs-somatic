@@ -209,6 +209,8 @@ def main():
     parser.add_argument('--memory-gb', type=float, default=160)
     parser.add_argument('--inputs', nargs='*', default=[])
     a = parser.parse_args()
+    if a.normal:
+        raise ValueError('Current somatic workflow is tumor-only: leave normal empty')
     c = json.loads(Path(a.config).read_text())
     if a.cpus < 1 or not math.isfinite(a.memory_gb) or a.memory_gb < 2:
         raise ValueError('Somatic tasks require >=1 CPU and >=2 GB memory')

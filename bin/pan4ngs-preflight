@@ -10,7 +10,7 @@ def digest(path):
     return h.hexdigest()
 
 def inventory(config,branch,analysis="germline"):
-    keys=['ref','graph_gbz','graph_hapl']
+    keys=['ref','graph_gbz']+(['graph_hapl'] if analysis=='germline' else [])
     if analysis=='germline' and branch=='snv_indel':keys+=['ref_clean','par_bed']
     entries={key:config.get(key) for key in keys}
     if config.get('ref'):
@@ -28,7 +28,16 @@ def inventory(config,branch,analysis="germline"):
         if branch=='snv_indel':
             for key in ['somatic_germline_resource','somatic_pon','somatic_contamination_sites']:
                 if config.get(key):entries[key]=config[key];entries[key+'_tbi']=config[key]+'.tbi'
-        names=['samtools','pigz','kmc','vg']+(['manta'] if branch=='sv' else ['gatk4'])
+        names=['samtools','pigz','vg']+(['manta'] if branch=='sv' else ['gatk4'])
+    if analysis=='germline' and branch in ['sv_calling','cnv','str','discovery']:
+        entries['germline_ref']=config.get('germline_ref')
+        if config.get('germline_ref'):entries['germline_ref_fai']=config['germline_ref']+'.fai'
+        names=['samtools','pigz','kmc','vg']
+        if branch in ['sv_calling','discovery']:names+=['manta']
+        if branch in ['cnv','discovery']:names+=['cnvnator']
+        if branch in ['str','discovery']:
+            entries['str_catalog']=config.get('str_catalog');entries['str_catalog_metadata']=config.get('str_catalog_metadata')
+            names+=['expansionhunter']
     for name in names:
         if config.get('images',{}).get(name):entries['image:'+name]=config['images'][name]
     return entries
@@ -41,6 +50,14 @@ def check(config,branch,analysis="germline"):
         if not p.is_absolute():errors.append(f'Use an absolute path: {role}');continue
         if not p.is_file() or p.stat().st_size==0:errors.append(f'Missing or empty asset: {role}: {p}');continue
         assets.append({'role':role,'path':str(p),'bytes':p.stat().st_size,'sha256':digest(p)})
+    if analysis=='somatic' and branch not in ['snv_indel','sv']:errors.append('Somatic supports snv_indel or sv only')
+    if analysis=='germline' and branch in ['sv_calling','cnv','str','discovery']:
+        try:
+            import importlib.machinery,importlib.util
+            loader=importlib.machinery.SourceFileLoader('discovery_checks',str(Path(__file__).with_name('pan4ngs-discovery')))
+            spec=importlib.util.spec_from_loader('discovery_checks',loader);mod=importlib.util.module_from_spec(spec);loader.exec_module(mod)
+            mod.validate_config(config,branch)
+        except (OSError,ValueError,TypeError,KeyError) as e:errors.append('Discovery resource validation: '+str(e))
     if analysis=='somatic' and config.get('somatic_reference_build')!='CHM13v2.0':errors.append('somatic_reference_build must be CHM13v2.0')
     fai=config.get('somatic_ref' if analysis=='somatic' else 'ref','')+'.fai'
     if Path(fai).is_file():
@@ -61,12 +78,12 @@ def check(config,branch,analysis="germline"):
                         f=line.split();valid=len(f)>=3 and f[0] in contigs and 0<=int(f[1])<int(f[2])<=contigs[f[0]]
                         if not valid:errors.append(f'Invalid PAR interval at line {n}')
         except (ValueError,IndexError):errors.append('Malformed FAI or PAR BED')
-    for key in ['reads_per_chunk','kmer_length','kmc_ram']:
+    for key in (['reads_per_chunk','kmer_length','kmc_ram'] if analysis=='germline' else ['reads_per_chunk']):
         if not isinstance(config.get(key),(int,float)) or config[key]<=0:errors.append(f'{key} must be positive')
     return assets,errors
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--resources',required=True);p.add_argument('--analysis-type',choices=['germline','somatic'],default='germline');p.add_argument('--variant-type',choices=['snv_indel','sv'],required=True);p.add_argument('--output',required=True);p.add_argument('--verify-lock',help='Compare against a previously recorded resource lock');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--resources',required=True);p.add_argument('--analysis-type',choices=['germline','somatic'],default='germline');p.add_argument('--variant-type',choices=['snv_indel','sv','sv_calling','cnv','str','discovery'],required=True);p.add_argument('--output',required=True);p.add_argument('--verify-lock',help='Compare against a previously recorded resource lock');a=p.parse_args()
     try:config=json.loads(Path(a.resources).read_text())
     except (OSError,ValueError) as e:p.exit(2,f'Resource JSON error: {e}\n')
     assets,errors=check(config,a.variant_type,a.analysis_type)

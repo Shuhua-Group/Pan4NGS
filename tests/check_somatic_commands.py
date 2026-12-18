@@ -33,7 +33,7 @@ workflow {{
  SOMATIC_BAM(mapped,cfg,resources)
  cases=SOMATIC_BAM.out.collect(flat:false).flatMap {{ rows ->
   def t=rows.find{{it[0]=='T'}};def n=rows.find{{it[0]=='N'}}
-  [tuple('PAIRED','T','N',[t[1],t[2],n[1],n[2]]),tuple('ONLY','T','',[t[1],t[2]])]
+  [tuple('ONLY_T','T','',[t[1],t[2]]),tuple('ONLY_N','N','',[n[1],n[2]])]
  }}
  MUTECT2(cases,cfg,resources)
  MANTA(cases,cfg,resources)
@@ -45,6 +45,6 @@ r=subprocess.run(cmd,cwd=out,env=dict(os.environ,NXF_OFFLINE='true'),text=True,s
 (out/'console.log').write_text(r.stdout);assert r.returncode==0,r.stdout
 received=[json.loads(f.read_text()) for f in (out/'work').glob('*/*/received.json')]
 assert len(received)==6,received
-assert {(r['stage'],bool(r['normal'])) for r in received if r['stage']!='bam'}=={('mutect2',True),('mutect2',False),('manta',True),('manta',False)},received
+assert {(r['stage'],bool(r['normal'])) for r in received if r['stage']!='bam'}=={('mutect2',False),('manta',False)},received
 (out/'summary.json').write_text(json.dumps({'status':'PASS','tasks':6,'scope':'non-stub Nextflow command interpolation with mock executables','received':received},indent=2)+'\n')
-print('PASS: 6 non-stub process invocations; CPU/memory, paired/tumor-only arguments and staged paths verified')
+print('PASS: 6 non-stub process invocations; CPU/memory, tumor-only arguments and staged paths verified')

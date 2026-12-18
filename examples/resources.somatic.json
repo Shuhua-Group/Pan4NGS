@@ -1,10 +1,8 @@
 {
   "ref": "/absolute/reference/chm13v2.0.fa",
   "graph_gbz": "/absolute/graph/cpc2.gbz",
-  "graph_hapl": "/absolute/graph/cpc2.hapl",
   "input_cram_ref": null,
   "path_prefix": "CHM13#0#",
-  "exclude_graph_sample": "GRCh38",
   "chromosomes": [
     "chr1",
     "chr2",
@@ -33,15 +31,12 @@
     "chrM"
   ],
   "reads_per_chunk": 20000000,
-  "kmer_length": 29,
-  "kmc_ram": 64,
   "runtime": "singularity",
   "bind": "/absolute/reference,/absolute/graph,/absolute/reads",
   "images": {
     "samtools": "/absolute/images/samtools.sif",
     "pigz": "/absolute/images/pigz.sif",
     "vg": "/absolute/images/vg.sif",
-    "kmc": "/absolute/images/kmc.sif",
     "gatk4": "/absolute/images/gatk4.sif",
     "manta": "/absolute/images/manta.sif"
   },

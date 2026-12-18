@@ -11,5 +11,9 @@
   "note": "CPC2 graph download entry provided by the project owner. Exact graph/reference identities, approved resource lock and tested production tool/container versions remain to be recorded. The MIT license covers this software, not separately distributed resources or third-party tools.",
   "download_url_type": "project_download_page",
   "somatic_benchmark": "not_run",
-  "somatic_production_tool_versions": null
+  "somatic_production_tool_versions": null,
+  "germline_discovery_benchmark": "not_run",
+  "str_catalog": "not_bundled_requires_CHM13_validation",
+  "germline_discovery_production_tool_versions": null,
+  "somatic_mode": "tumor_only"
 }

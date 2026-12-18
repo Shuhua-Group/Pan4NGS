@@ -43,4 +43,8 @@ license. This repository does not redistribute the pending reference assets.
 
 ## Somatic development resources
 
-For `--analysis_type somatic`, use `examples/resources.somatic.json` and the [somatic quick start](../docs/SOMATIC_QUICK_START.md). GATK 4 and Manta are separate tool images; all caller resources use CHM13 coordinates. Add `--analysis-type somatic` to `pan4ngs-preflight` to inventory/hash the somatic FASTA, dictionary, optional VCF/index resources and relevant images. This verifies file identity, not biological accuracy or tool compatibility.
+The current somatic workflow is tumor-only and uses the full CPC2 GBZ without KMC or a haplotype index. For `--analysis_type somatic`, use `examples/resources.somatic.json` and the [somatic quick start](../docs/SOMATIC_QUICK_START.md). GATK 4 and Manta are separate tool images; all caller resources use CHM13 coordinates. Add `--analysis-type somatic` to `pan4ngs-preflight` to inventory/hash the somatic FASTA, dictionary, optional VCF/index resources and relevant images. This verifies file identity, not biological accuracy or tool compatibility.
+
+## Germline discovery resources
+
+See the [discovery guide](../docs/GERMLINE_DISCOVERY.md) and `examples/resources.discovery.json` for the exact CHM13 FASTA, explicit CNV bin/contig settings, optional caller images, and a CHM13 repeat catalog with reference/catalog SHA256 provenance. No biological repeat catalog or new production image bundle is distributed.

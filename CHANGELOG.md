@@ -1,4 +1,21 @@
-# Change log
+# Changelog
+
+## 0.4.0-dev — germline discovery and tumor-only scope, 19 December 2026
+
+- Restrict the current somatic entry point to tumor-only; use the full CPC2 graph, reject normal assignments before work, and remove KMC/haplotype resource requirements. Earlier paired prototypes are superseded.
+- Add optional germline `sv_calling` (Manta), `cnv` (CNVnator), `str` (ExpansionHunter) and combined `discovery` branches.
+- Prepare separate evidence BAMs with supplementary alignments and duplicate marking; retain the existing germline DeepVariant and PanGenie paths.
+- Require explicit autosomal CNV bins/contigs and a CHM13 repeat catalog with reference/catalog identity metadata. Preserve separate native outputs and per-caller provenance.
+- Update the workflow overview, branch guides, resource preflight and engineering tests. No new production/biological accuracy claim or archive DOI; v0.3.0 stays frozen.
+
+## 0.4.0-dev — somatic development extension, 18 December 2026
+
+- Add opt-in `--analysis_type somatic`, `--pairs`, Mutect2 SNV/Indel and Manta SV workflows for matched and tumor-only samples.
+- Use a normal-derived shared graph for matched pairs and the full configured graph for tumor-only samples.
+- Add isolated somatic BAM preparation, native caller outputs, resource checks and English quick-start documentation. Preserve existing germline step semantics and chunking.
+- Repair the shared FASTQ chunk CPU variable and resolve HAP graph paths directly from the configuration instead of module-scoped runtime parameter mutation.
+- Engineering tests passed; real somatic accuracy and runtime validation remain outstanding. This development snapshot has no new archive DOI.
+
 
 ## 0.3.0 — 7 December 2026 correction
 
