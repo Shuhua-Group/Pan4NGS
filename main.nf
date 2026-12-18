@@ -14,15 +14,15 @@ workflow {
     cfg=file(params.resources,checkIfExists:true)
     def c=new groovy.json.JsonSlurper().parseText(cfg.text)
     def required=['ref','graph_gbz','path_prefix','chromosomes','reads_per_chunk']
-    if (params.analysis_type=='germline') required += ['graph_hapl','kmer_length','kmc_ram','exclude_graph_sample']
+    required += ['graph_hapl','kmer_length','kmc_ram','exclude_graph_sample']
     if (params.analysis_type=='germline' && params.variant_type=='snv_indel') required += ['ref_clean','par_bed','autosomes','expansion_bases']
     required.each { if (!c.containsKey(it)) error "Missing resource setting: $it" }
-    (params.analysis_type=='germline' ? ['reads_per_chunk','kmer_length','kmc_ram'] : ['reads_per_chunk']).each { if (!(c[it] instanceof Number) || c[it]<=0) error "Resource setting must be positive: $it" }
+    ['reads_per_chunk','kmer_length','kmc_ram'].each { if (!(c[it] instanceof Number) || c[it]<=0) error "Resource setting must be positive: $it" }
     if (!(c.chromosomes instanceof List) || !c.chromosomes || c.chromosomes.unique(false).size()!=c.chromosomes.size()) error 'chromosomes must be a nonempty unique list'
     if (params.analysis_type=='germline' && params.variant_type=='snv_indel' && (!('chrX' in c.chromosomes) || !c.chromosomes.any{it in (c.autosomes+['chrM'])})) error 'SNV/Indel requires chrX and at least one configured autosome/chrM'
     params.graph_gbz=c.graph_gbz; params.graph_hapl=c.graph_hapl
     def refs=[c.ref,c.ref+'.fai',c.graph_gbz]
-    if (params.analysis_type=='germline') refs += c.graph_hapl
+    refs += c.graph_hapl
     if (params.analysis_type=='germline' && params.variant_type=='snv_indel') refs += [c.ref.replaceFirst(/\.[^.]+$/,'.dict'),c.ref_clean,c.ref_clean+'.fai',c.par_bed]
     if (c.input_cram_ref) refs += [c.input_cram_ref,c.input_cram_ref+'.fai']
     def imageNames=['samtools','pigz','kmc','vg'] + (params.variant_type=='sv' ? ['bcftools','pangenie'] : ['freebayes','gatk3','bedtools','abra2','deepvariant','bcftools'])
@@ -35,7 +35,7 @@ workflow {
                 if (c[key]) refs += [c[key],c[key]+'.tbi']
             }
         }
-        imageNames=['samtools','pigz','vg'] + (params.variant_type=='sv' ? ['manta'] : ['gatk4'])
+        imageNames=['samtools','pigz','kmc','vg'] + (params.variant_type=='sv' ? ['manta'] : ['gatk4','freebayes','bcftools'])
     }
     if (discovery) {
         if (!c.germline_ref || c.germline_reference_build!='CHM13v2.0') error 'Discovery requires germline_ref and germline_reference_build: CHM13v2.0'
@@ -79,7 +79,7 @@ workflow {
         }
     }
     if (params.analysis_type=='somatic') {
-        SOMATIC(samples,Channel.value(cfg),resources,Channel.value(file(c.graph_gbz,checkIfExists:true)))
+        SOMATIC(samples,Channel.value(cfg),resources,c.chromosomes)
     } else {
     PREP(samples,Channel.value(cfg),resources)
     KMC(PREP.out,Channel.value(cfg),resources)

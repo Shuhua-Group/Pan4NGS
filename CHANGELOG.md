@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0-dev — personal-graph and source-route correction, 19 December 2026
+
+- Supersede the earlier full-graph tumor-only implementation: restore per-sample KMC/KFF, CPC2 haplotype sampling and Giraffe, following the project owner's supplied array workflow.
+- Share the existing germline SURJECT process for somatic SNV/Indel; restore steps 160 (per-chromosome left alignment), 161 (GATK MarkDuplicates) and 190 (per-chromosome tumor-only Mutect2; no ABRA2 input).
+- Retain both native filtered and final selected VCFs, with explicit chromosome completion/zero-read accounting; protect all chromosome-to-case assignments.
+- Keep Manta on an SV-aware projection/evidence path from the same personal graph; no left alignment or ABRA2 there.
+- Reorder towers: SV green, germline SNV/Indel blue, somatic purple; retain common graph/mapping stages. No change to the archived v0.3.0 tag/DOI.
+
 ## 0.4.0-dev — germline discovery and tumor-only scope, 19 December 2026
 
 - Restrict the current somatic entry point to tumor-only; use the full CPC2 graph, reject normal assignments before work, and remove KMC/haplotype resource requirements. Earlier paired prototypes are superseded.

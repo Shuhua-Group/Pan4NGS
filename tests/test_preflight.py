@@ -33,7 +33,7 @@ class SomaticPreflight(unittest.TestCase):
         inv=m.inventory(c,'snv_indel','somatic')
         self.assertEqual(inv['somatic_ref_dict'],'/chm13.dict');self.assertEqual(inv['somatic_pon_tbi'],'/pon.vcf.gz.tbi')
         self.assertIn('image:gatk4',inv)
-        for key in ['graph_hapl','ref_clean','par_bed','image:gatk3','image:deepvariant','image:manta']:self.assertNotIn(key,inv)
+        for key in ['ref_clean','par_bed','image:gatk3','image:deepvariant','image:manta']:self.assertNotIn(key,inv)
         sv=m.inventory(c,'sv','somatic');self.assertIn('image:manta',sv);self.assertNotIn('image:gatk4',sv);self.assertNotIn('somatic_pon',sv)
 
 

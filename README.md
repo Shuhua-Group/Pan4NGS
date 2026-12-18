@@ -17,7 +17,7 @@ Pan4NGS is a Nextflow DSL2 pipeline built on the CPC2 pangenome, anchored to CHM
 | All three discovery/repeat branches | `--variant_type discovery` | [Discovery guide](docs/GERMLINE_DISCOVERY.md) |
 | Tumor-only SNV/Indel or SV | `--analysis_type somatic --variant_type snv_indel` or `sv` | [Somatic quick start](docs/SOMATIC_QUICK_START.md) |
 
-Germline is the default analysis. Development extensions have engineering checks; production-tool and biological validation remain outstanding. ExpansionHunter requires a separately validated CHM13 catalog. Tumor-only Manta outputs are candidates rather than somatic-scored calls.
+Each sample uses k-mer-guided CPC2 haplotype sampling to build a personal graph before Giraffe mapping; tumor-only retains this common preparation. Germline is the default analysis. Development extensions have engineering checks; production-tool and biological validation remain outstanding. ExpansionHunter requires a separately validated CHM13 catalog. Tumor-only Manta outputs are candidates rather than somatic-scored calls.
 
 ## Get started
 

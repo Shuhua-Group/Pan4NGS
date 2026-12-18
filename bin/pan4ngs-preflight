@@ -10,7 +10,7 @@ def digest(path):
     return h.hexdigest()
 
 def inventory(config,branch,analysis="germline"):
-    keys=['ref','graph_gbz']+(['graph_hapl'] if analysis=='germline' else [])
+    keys=['ref','graph_gbz','graph_hapl']
     if analysis=='germline' and branch=='snv_indel':keys+=['ref_clean','par_bed']
     entries={key:config.get(key) for key in keys}
     if config.get('ref'):
@@ -28,7 +28,7 @@ def inventory(config,branch,analysis="germline"):
         if branch=='snv_indel':
             for key in ['somatic_germline_resource','somatic_pon','somatic_contamination_sites']:
                 if config.get(key):entries[key]=config[key];entries[key+'_tbi']=config[key]+'.tbi'
-        names=['samtools','pigz','vg']+(['manta'] if branch=='sv' else ['gatk4'])
+        names=['samtools','pigz','kmc','vg']+(['manta'] if branch=='sv' else ['gatk4','freebayes','bcftools'])
     if analysis=='germline' and branch in ['sv_calling','cnv','str','discovery']:
         entries['germline_ref']=config.get('germline_ref')
         if config.get('germline_ref'):entries['germline_ref_fai']=config['germline_ref']+'.fai'
@@ -78,7 +78,7 @@ def check(config,branch,analysis="germline"):
                         f=line.split();valid=len(f)>=3 and f[0] in contigs and 0<=int(f[1])<int(f[2])<=contigs[f[0]]
                         if not valid:errors.append(f'Invalid PAR interval at line {n}')
         except (ValueError,IndexError):errors.append('Malformed FAI or PAR BED')
-    for key in (['reads_per_chunk','kmer_length','kmc_ram'] if analysis=='germline' else ['reads_per_chunk']):
+    for key in ['reads_per_chunk','kmer_length','kmc_ram']:
         if not isinstance(config.get(key),(int,float)) or config[key]<=0:errors.append(f'{key} must be positive')
     return assets,errors
 

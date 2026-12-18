@@ -33,6 +33,8 @@ jobs:
         run: python tests/check_somatic_modes.py --nextflow nextflow --output "$RUNNER_TEMP/pan4ngs-somatic-tests"
       - name: Somatic command interpolation (non-stub, mock executables)
         run: python tests/check_somatic_commands.py --nextflow nextflow --output "$RUNNER_TEMP/pan4ngs-somatic-commands"
+      - name: Source-aligned per-chromosome somatic commands
+        run: python tests/check_somatic_small_commands.py --nextflow nextflow --output "$RUNNER_TEMP/pan4ngs-somatic-small-commands"
       - name: Germline discovery routing and non-stub commands
         run: python tests/check_discovery_modes.py --nextflow nextflow --output "$RUNNER_TEMP/pan4ngs-discovery-tests"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -44,3 +46,4 @@ jobs:
             ${{ runner.temp }}/pan4ngs-somatic-tests
             ${{ runner.temp }}/pan4ngs-somatic-commands
             ${{ runner.temp }}/pan4ngs-discovery-tests
+            ${{ runner.temp }}/pan4ngs-somatic-small-commands

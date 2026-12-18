@@ -6,8 +6,8 @@ This is a development snapshot. It has no new biological-validation or real-call
 
 ## Completed checks
 
-- **41 Python unit/semantic tests passed**, including actual HTSlib BAM sorting, mate repair, duplicate marking and indexing; supplementary reads and SA coordinate tags were retained. Real HTSlib/bcftools VCF regression tests preserved PAR, multiallelic, phased and FORMAT values.
-- **12 tumor-only Nextflow integration cases passed**: four FASTQ/BAM-CRAM × SNV-Indel/SV runs; four matched-normal assignments rejected before preparation; and four invalid case sheets rejected before task submission. Stub traces confirm full-graph mapping without KMC or haplotype sampling.
+- **44 Python unit/semantic tests passed**, including actual HTSlib BAM sorting, mate repair, duplicate marking and indexing; supplementary reads and SA coordinate tags were retained. Real HTSlib/bcftools VCF regression tests preserved PAR, multiallelic, phased and FORMAT values.
+- **12 tumor-only Nextflow integration cases passed**: four FASTQ/BAM-CRAM × SNV-Indel/SV runs; four matched-normal assignments rejected before preparation; and four invalid case sheets rejected before task submission. Stub traces confirm sample-specific KMC/haplotype sampling in both somatic branches and the 160→161→per-chromosome Mutect2 route.
 - **Six non-stub Nextflow process invocations passed with mock executables**, checking BAM/caller input staging, tumor-only arguments, and CPU/memory interpolation. The mock executables do not call variants.
 - **11 germline Nextflow regression cases passed**: four workflow/input combinations and seven expected validation failures, using stub tasks.
 - Caller-wrapper tests checked Mutect2 versus Manta arguments, optional contamination resources, native-output preservation and failure propagation using mock callers.
@@ -17,6 +17,8 @@ This is a development snapshot. It has no new biological-validation or real-call
 - **Eight non-stub discovery process invocations passed with mock executables**: two evidence BAM tasks plus six caller tasks; verifies input-sex interpolation, staged inputs and CPU/memory arguments.
 - Discovery tests used actual HTSlib BAMs for BAM-adapter execution, primary depth-read selection and header/sample validation; mock callers checked native-output preservation, Manta germline arguments, CNV GC/bin configuration, zero-call handling, STR inference/overrides, reference/catalog checksums, invalid bounds and failure propagation. These are not real caller runs.
 
+- **13 non-stub production somatic-subworkflow tasks passed with mock executables**, covering shared KMC/HAP/index/map/surject, two independent left-align/MarkDuplicates/Mutect2 chromosome chains and gather. Real HTSlib tests cover coordinate/sample preservation, zero-read accounting, adjacent index naming, native filtered versus final selection and rejection of missing/duplicate chromosome outputs. Left-alignment and GATK caller algorithms are mocked, not biologically validated.
+
 ## Reproduce engineering tests
 
 ```bash
@@ -25,6 +27,7 @@ python3 -m unittest discover -s tests -v
 python3 tests/check_input_modes.py --nextflow nextflow --output /tmp/pan4ngs-germline-tests
 python3 tests/check_somatic_modes.py --nextflow nextflow --output /tmp/pan4ngs-somatic-tests
 python3 tests/check_somatic_commands.py --nextflow nextflow --output /tmp/pan4ngs-somatic-commands
+python3 tests/check_somatic_small_commands.py --nextflow nextflow --output /tmp/pan4ngs-somatic-small-commands
 python3 tests/check_discovery_modes.py --nextflow nextflow --output /tmp/pan4ngs-discovery-tests
 ```
 

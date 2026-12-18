@@ -9,7 +9,6 @@ fix=out/'fixture'
 subprocess.run([sys.executable,str(ROOT/'tests/make_fixture.py'),str(fix)],cwd=ROOT,check=True)
 for name in ['resources.json','resources.bam_cram.json']:
  c=json.loads((fix/name).read_text());c.update(somatic_ref=c['ref'],somatic_reference_build='CHM13v2.0')
- for key in ['graph_hapl','kmer_length','kmc_ram','exclude_graph_sample']:c.pop(key,None)
  (fix/name).write_text(json.dumps(c))
 (fix/'paired.csv').write_text('pair,tumor,normal\nP1,male1,female1\n')
 (fix/'tumor_only.csv').write_text('pair,tumor,normal\nP1,male1,\nP2,female1,\n')
@@ -35,13 +34,19 @@ def check(branch,mode,design,error=None):
   rows=list(csv.DictReader(traces[0].open(),delimiter='\t'));assert all(x['status']=='COMPLETED' for x in rows)
   names=[x['name'] for x in rows]
   assert not any(any(stage in n for stage in ['DECONSTRUCT','PANGENIE','DV_','SEX (','ABRA2','SPLIT_LEFT','POSTPROCESS']) for n in names),names
-  assert len(rows)==10,len(rows)
-  assert not any(':HAP ' in n or ':KMC ' in n for n in names),names
-  scripts=[x for x in (dest/'work').glob('*/*/.command.sh') if '.dist ' in x.read_text()]
-  assert len(scripts)==2 and all((x.parent/'graph.gbz').is_file() for x in scripts),scripts
-  caller='MUTECT2' if branch=='snv_indel' else 'MANTA'
-  assert sum(f':{caller} ' in n for n in names)==2
-  if branch=='sv':assert len(list((dest/'results/somatic/sv').glob('*/results/variants/tumorSV.vcf.gz')))==2
+  assert len(rows)==(14 if branch=='sv' else 38),names
+  assert sum(':KMC ' in n for n in names)==2 and sum(':HAP ' in n for n in names)==2,names
+  maps=[x for x in (dest/'work').glob('*/*/.command.sh') if 'touch male1.gam' in x.read_text() or 'touch female1.gam' in x.read_text()]
+  assert len(maps)==2 and all(any((x.parent/(sample+'.gbz')).is_file() for sample in ['male1','female1']) for x in maps)
+  if branch=='sv':
+   assert sum(':MANTA ' in n for n in names)==2
+   assert len(list((dest/'results/somatic/sv').glob('*/results/variants/tumorSV.vcf.gz')))==2
+  else:
+   assert sum(':SOMATIC_LEFT ' in n for n in names)==8
+   assert sum(':SOMATIC_MARKDUP ' in n for n in names)==8
+   assert sum(':MUTECT2_CHR ' in n for n in names)==8
+   assert sum(':SOMATIC_GATHER ' in n for n in names)==2
+   assert len(list((dest/'results/somatic/snv_indel').glob('*.somatic/*.somatic.final.vcf.gz')))==2
   record={'case':name,'status':'PASS','tasks':len(rows)}
  results.append(record);(out/'summary.json').write_text(json.dumps(results,indent=2)+'\n');print(name,'PASS',flush=True)
 for mode in ['fastq','bam_cram']:

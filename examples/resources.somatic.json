@@ -38,11 +38,19 @@
     "pigz": "/absolute/images/pigz.sif",
     "vg": "/absolute/images/vg.sif",
     "gatk4": "/absolute/images/gatk4.sif",
-    "manta": "/absolute/images/manta.sif"
+    "manta": "/absolute/images/manta.sif",
+    "kmc": "/absolute/images/kmc.sif",
+    "freebayes": "/absolute/images/freebayes.sif",
+    "bcftools": "/absolute/images/bcftools.sif"
   },
   "somatic_ref": "/absolute/reference/chm13v2.0.fa",
   "somatic_reference_build": "CHM13v2.0",
   "somatic_germline_resource": null,
   "somatic_pon": null,
-  "somatic_contamination_sites": null
+  "somatic_contamination_sites": null,
+  "graph_hapl": "/absolute/graph/cpc2.hapl",
+  "kmer_length": 29,
+  "kmc_ram": 64,
+  "exclude_graph_sample": "GRCh38",
+  "somatic_af_not_in_resource": 1e-06
 }

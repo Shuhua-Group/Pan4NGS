@@ -4,7 +4,7 @@
 **Input:** paired-end short-read WGS, supplied as FASTQ or BAM/CRAM read sources
 **Coordinates:** CHM13v2.0
 
-The current somatic workflow supports **tumor-only** SNV/Indel analysis with Mutect2 and SV candidate discovery with Manta. It uses the **full configured CPC2 graph** and does not perform diploid haplotype sampling from tumor reads. Matched tumor–normal case assignments are rejected before preparation; the earlier paired prototype remains available only in Git history.
+The current somatic workflow supports **tumor-only** SNV/Indel analysis with Mutect2 and SV candidate discovery with Manta. Like the supplied Pan4NGS array workflow, each sample uses **KMC → KFF → vg haplotypes diploid sampling → personal GBZ → Giraffe mapping**. Tumor-only specifies the caller design; it does not bypass personal-graph construction. Matched tumor–normal case assignments are rejected before preparation; the earlier paired prototype remains available only in Git history.
 
 This extension has engineering tests, including actual HTSlib BAM operations. Real vg/GATK/Manta end-to-end runs and biological tumor-only benchmarking remain outstanding. The archived 0.3.0 germline DOI does not validate this extension.
 
@@ -21,16 +21,19 @@ Replace every `/absolute/...` placeholder. Set `runtime` and `bind` for your Sin
 
 | Tool | Required interface |
 |---|---|
-| vg | `index`, `minimizer`, `giraffe`, **`surject --supplementary`**; graph-format compatibility required |
+| KMC | `kmc` with KFF output |
+| vg | `haplotypes`, `index`, `minimizer`, `giraffe`, `surject`; **`--supplementary`** support is required for the SV evidence path |
 | samtools | `view`, `sort`, `fixmate -m`, `markdup`, `index`, `quickcheck` |
-| GATK 4 | `Mutect2`, `LearnReadOrientationModel`, `FilterMutectCalls`; optional `GetPileupSummaries`, `CalculateContamination` |
+| FreeBayes / bcftools | `bamleftalign` for step 160; bcftools `concat`, `view`, `index` for final callsets |
+| GATK 4 | `MarkDuplicates`, `Mutect2`, `LearnReadOrientationModel`, `FilterMutectCalls`; optional `GetPileupSummaries`, `CalculateContamination` |
 | Manta | `configManta.py` and its generated `runWorkflow.py`, including the installation's Python runtime |
 
-No KMC or haplotype index is required by the tumor-only branch. The germline GATK 3 image is not the somatic GATK 4 image. Use `images.gatk4` for SNV/Indel and `images.manta` for SV. Freeze actual tool versions and image digests; production compatibility is not certified. The BAM process rejects vg versions lacking supplementary-alignment support.
+KMC and a matching CPC2 `.hapl` index are required by both somatic branches. The germline GATK 3 image is not the somatic GATK 4 image. Use `images.gatk4` for SNV/Indel and `images.manta` for SV. Freeze actual tool versions and image digests; production compatibility is not certified. The SV BAM process rejects vg versions lacking supplementary-alignment support.
 
 | Resource | Contract |
 |---|---|
-| `graph_gbz` | Full configured CPC2 CHM13 graph; not a tumor-derived diploid sample |
+| `graph_gbz`, `graph_hapl` | Matching CPC2 CHM13 graph and haplotype index for sample-specific graph construction |
+| `kmer_length`, `kmc_ram` | KMC k-mer length (default/example 29) and RAM budget; KMC RAM must be ≤80% of the task memory |
 | `ref` | Existing graph reference file with adjacent `.fai` |
 | `somatic_ref` | Exact CHM13 FASTA represented by the projected paths, with `.fai`; Mutect2 also requires a matching `.dict` (`chm13v2.0.dict` for `chm13v2.0.fa`) |
 | `somatic_reference_build` | `CHM13v2.0` |
@@ -41,6 +44,7 @@ No KMC or haplotype index is required by the tumor-only branch. The germline GAT
 | `somatic_germline_resource` | Optional indexed CHM13 population AF VCF for Mutect2 |
 | `somatic_pon` | Optional indexed CHM13 panel-of-normals VCF for Mutect2 |
 | `somatic_contamination_sites` | Optional indexed CHM13 population SNP VCF for contamination estimation |
+| `somatic_af_not_in_resource` | AF for alleles absent from the resource; default `1e-6`, matching the supplied array script |
 
 Set unavailable optional resources to `null`. Optional VCFs require adjacent `.tbi` files and matching contig names/lengths. Do not relabel GRCh38 gnomAD/PoN/contamination sites as CHM13. Graph/reference sequence identity and resource suitability require provenance checks beyond contig lengths. Missing contamination estimates are recorded as absent, never zero.
 
@@ -95,16 +99,28 @@ Mutect2 uses allocated PairHMM threads and a Java heap of 75% of task memory. Ma
 
 ## 4. Read the outputs
 
-The workflow indexes the full CPC2 graph, maps compressed read chunks with Giraffe, surjects with supplementary alignments, normalizes coordinate names/equivalent CIGAR operations, repairs mates, coordinate-sorts and **marks** duplicates. Available supplementary/SA, clipping and discordant-pair evidence is retained. It does not run germline sex routing, left alignment, ABRA2, DeepVariant postprocessing or PanGenie. Alignment BAMs and duplicate metrics are under `somatic/alignments/<sample>/`.
+All branches count each sample's read k-mers and sample its CPC2 haplotypes before Giraffe mapping. For somatic SNV/Indel, **the same SURJECT process used by germline SNV/Indel** produces the coordinate-sorted graph-projected BAM. The source-aligned caller path then follows:
+
+1. **160:** extract each configured chromosome, normalize coordinate names to CHM13, and left-align with `bamleftalign`.
+2. **161:** run **GATK MarkDuplicates**, retaining duplicate-marked reads (`REMOVE_DUPLICATES=false`) and an adjacent BAM index.
+3. **190:** run tumor-only Mutect2 **per chromosome**, followed by the orientation model, optional contamination estimation and FilterMutectCalls. It does **not** use the ABRA2 output from step 170.
+4. Validate the chromosome ledger, concatenate native filtered callsets, and also generate a final selected callset retaining `PASS`/`.` records (equivalent filter selection to the supplied script, while retaining INFO/FORMAT fields). Both callsets are indexed.
+
+No mapped reads on a chromosome produce an explicit `zero_reads_skipped` status, rather than an invented negative result. All configured chromosomes must have a status; every `ready` chromosome must have a caller output. A sample with no callable chromosomes fails. Read-based skips are not a claim of complete genome coverage.
+
+For **Manta SV**, the same personal graph and Giraffe GAM feed an SV-aware surjection path that retains supplementary/SA and discordant-pair evidence, repairs mates and uses samtools duplicate marking. This path bypasses left alignment/ABRA2. Thus graph sampling and mapping are shared in logic, while projection/preparation settings preserve evidence appropriate to each caller. The germline/somatic SNV SURJECT path retains the existing `--prune-low-cplx` behavior; SV-aware projection enables `--supplementary` instead. The figure shows these as a common projection stage, not as a claim that every caller consumes a byte-identical BAM.
 
 | Branch | Output under `<outdir>` | Meaning |
 |---|---|---|
-| Mutect2 | `somatic/snv_indel/<case>.mutect2/<case>.filtered.vcf.gz` and `.tbi` | Native FilterMutectCalls records, retaining PASS and filtered entries |
+| Mutect2 chromosome calls | `somatic/snv_indel/chromosomes/<case>.<chr>.mutect2/` | Native VCF/stats, learned priors, optional contamination tables and provenance |
+| Combined filtered calls | `somatic/snv_indel/<case>.somatic/<case>.somatic.filtered.vcf.gz` and `.tbi` | All native FilterMutectCalls records, including filtered records |
+| Final selected calls | `somatic/snv_indel/<case>.somatic/<case>.somatic.final.vcf.gz` and `.tbi` | `PASS`/`.` records selected with bcftools; no multiallelic splitting or genotype rewriting |
+| Chromosome ledger | `somatic/snv_indel/<case>.somatic/chromosome_status.json` | Called and zero-read chromosomes |
 | Manta | `somatic/sv/<case>.manta/results/variants/tumorSV.vcf.gz` and `.tbi` | Native **unscored tumor-only SV candidates**, not a confirmed somatic callset |
 
-Mutect2 retains unfiltered VCF/stats, orientation priors and optional contamination estimates. Without a matched normal and suitable CHM13 population/PoN resources, germline variants and artifacts are harder to distinguish. Manta's other native outputs/statistics are retained. Its tumor-only model does not provide matched-normal somatic scoring or general CNV inference.
+Steps 160/161 publish under `somatic/preparation/`; Manta's evidence BAM/metrics are under `somatic/alignments/<sample>/`. Execution reports are in `pipeline_info/`. A case sheet with a matched normal remains unsupported and is rejected before any preparation task.
 
-Caller directories contain `provenance.json`; execution reports are in `pipeline_info/`. No PASS-only extraction, normalization, multiallelic splitting, BND collapsing or genotype rewriting is added. Graph projection can alter novel-SV and low-VAF evidence; successful execution does not establish accuracy. Purity, ploidy, absolute copy number and repeat mosaicism are not inferred.
+Without a matched normal and suitable CHM13 population/PoN resources, germline variants and artifacts are harder to distinguish. Sample-derived diploid graph sampling may affect aneuploid or low-VAF tumor alleles; restoring the source workflow does not establish biological accuracy. Projection, left alignment and caller-specific evidence effects need independent evaluation. Purity, ploidy, absolute copy number and repeat mosaicism are not inferred.
 
 ## 5. Validate before scientific use
 

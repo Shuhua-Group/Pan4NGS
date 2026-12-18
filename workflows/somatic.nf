@@ -1,12 +1,14 @@
-include { PREP; INDEX; MAP } from '../modules/stages'
-include { SOMATIC_BAM; MUTECT2; MANTA } from '../modules/somatic'
+include { PREP; KMC; HAP; INDEX; MAP; SURJECT } from '../modules/stages'
+include { SOMATIC_BAM; MANTA } from '../modules/somatic'
+
+include { SOMATIC_LEFT; SOMATIC_MARKDUP; MUTECT2_CHR; SOMATIC_GATHER } from '../modules/somatic_small'
 
 workflow SOMATIC {
     take:
     samples
     cfg
     resources
-    graph_gbz
+    chromosomes
     main:
     // Validate tumor-only case assignments before launching preparation tasks.
     pairs=Channel.fromPath(params.pairs,checkIfExists:true).splitCsv(header:true).collect()
@@ -31,14 +33,34 @@ workflow SOMATIC {
     all_samples=validated.flatMap{rows,cases -> rows}
     cases=validated.flatMap{rows,cases -> cases}
     PREP(all_samples,cfg,resources)
-    full_graph_reads=PREP.out.combine(graph_gbz).map { id,sex,r1,r2,chunks,graph ->
-        tuple(id,sex,r1,r2,chunks,graph)
-    }
-    INDEX(full_graph_reads,cfg,resources)
+    KMC(PREP.out,cfg,resources)
+    HAP(KMC.out,cfg,resources)
+    INDEX(HAP.out,cfg,resources)
     MAP(INDEX.out,cfg,resources)
-    SOMATIC_BAM(MAP.out,cfg,resources)
-    calling=cases.map{id,tumor,normal -> tuple(tumor,id)}.join(SOMATIC_BAM.out)
-        .map{tumor,id,bam,bai -> tuple(id,tumor,'',[bam,bai])}
-    if (params.variant_type=='snv_indel') MUTECT2(calling,cfg,resources)
-    else MANTA(calling,cfg,resources)
+    if (params.variant_type=='snv_indel') {
+        SURJECT(MAP.out,cfg,resources)
+        per_chr=SURJECT.out.flatMap{id,sex,bam,bai -> chromosomes.collect{chr -> tuple(id,chr,bam,bai)}}
+        SOMATIC_LEFT(per_chr,cfg,resources)
+        prepared=SOMATIC_LEFT.out.groupTuple().map { tumor,chrs,dirs ->
+            def ready=dirs.findAll{new groovy.json.JsonSlurper().parseText(it.resolve('status.json').text).status=='ready'}
+            if (!ready) error "No chromosomes with mapped reads for tumor $tumor"
+            tuple(tumor,chrs,dirs)
+        }
+        ready=prepared.flatMap{tumor,chrs,dirs -> dirs.findAll{new groovy.json.JsonSlurper().parseText(it.resolve('status.json').text).status=='ready'}.collect{dir ->
+            def chr=new groovy.json.JsonSlurper().parseText(dir.resolve('status.json').text).chromosome
+            tuple(tumor,chr,dir)
+        }}
+        SOMATIC_MARKDUP(ready,cfg,resources)
+        calling=SOMATIC_MARKDUP.out.combine(cases.map{id,tumor,normal -> tuple(tumor,id)},by:0)
+            .map{tumor,chr,bam,bai,id -> tuple(id,tumor,chr,bam,bai)}
+        MUTECT2_CHR(calling,cfg,resources)
+        case_status=prepared.join(cases.map{id,tumor,normal -> tuple(tumor,id)},by:0).map{tumor,chrs,dirs,id -> tuple(id,dirs)}
+        gathered=MUTECT2_CHR.out.map{id,chr,dir -> tuple(id,dir)}.groupTuple().join(case_status)
+        SOMATIC_GATHER(gathered,cfg,resources)
+    } else {
+        SOMATIC_BAM(MAP.out,cfg,resources)
+        calling=cases.map{id,tumor,normal -> tuple(tumor,id)}.join(SOMATIC_BAM.out)
+            .map{tumor,id,bam,bai -> tuple(id,tumor,'',[bam,bai])}
+        MANTA(calling,cfg,resources)
+    }
 }

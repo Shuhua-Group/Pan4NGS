@@ -15,5 +15,7 @@
   "germline_discovery_benchmark": "not_run",
   "str_catalog": "not_bundled_requires_CHM13_validation",
   "germline_discovery_production_tool_versions": null,
-  "somatic_mode": "tumor_only"
+  "somatic_mode": "tumor_only",
+  "somatic_graph_policy": "sample-derived CPC2 diploid haplotype sampling",
+  "somatic_snv_preparation": "source steps 160 left-align -> 161 GATK MarkDuplicates -> per-chromosome Mutect2"
 }

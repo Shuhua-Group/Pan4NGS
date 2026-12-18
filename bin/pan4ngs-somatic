@@ -203,6 +203,7 @@ def main():
     parser.add_argument('stage', choices=['bam', 'normalize', 'mutect2', 'manta'])
     parser.add_argument('--config', required=True)
     parser.add_argument('--id', required=True)
+    parser.add_argument('--chr', default='')
     parser.add_argument('--tumor', default='')
     parser.add_argument('--normal', default='')
     parser.add_argument('--cpus', type=int, default=24)
@@ -266,7 +267,7 @@ def main():
         if not Path(bam+'.bai').is_file():
             raise ValueError(f'Missing adjacent BAM index: {bam}.bai')
     provenance.update({'tumor':a.tumor,'normal':a.normal or None,'mode':'paired' if nbam else 'tumor_only',
-                       'graph_policy':'normal-derived diploid graph' if nbam else 'full input graph'})
+                       'graph_policy':'sample-derived CPC2 diploid graph', 'region':a.chr or None})
     if a.stage == 'mutect2':
         out = Path(f'{sid}.mutect2'); out.mkdir()
         heap = max(1, math.floor(a.memory_gb*.75))
@@ -279,9 +280,13 @@ def main():
                 optional += f' {flag} {q(c[key])}'
         raw = out/f'{sid}.unfiltered.vcf.gz'; filtered = out/f'{sid}.filtered.vcf.gz'
         f1r2 = out/'f1r2.tar.gz'; priors = out/'orientation-priors.tar.gz'
+        interval = f' -L {q(a.chr)}' if a.chr else ''
         inputs = f'-I {q(tbam)}' + (f' -I {q(nbam)} -normal {q(a.normal)}' if nbam else '')
         provenance['gatk_version'] = capture(c, 'gatk4', 'gatk --version').strip()
-        run(gatk(f'Mutect2 -R {q(ref)} {inputs}{optional} --native-pair-hmm-threads {t} --f1r2-tar-gz {q(f1r2)} -O {q(raw)}'))
+        af=c.get('somatic_af_not_in_resource',1e-6)
+        if not isinstance(af,(int,float)) or not math.isfinite(af) or not 0<float(af)<1:raise ValueError('somatic_af_not_in_resource must lie between 0 and 1')
+        provenance['af_of_alleles_not_in_resource']=af
+        run(gatk(f'Mutect2 -R {q(ref)} {inputs}{optional}{interval} --af-of-alleles-not-in-resource {af} --native-pair-hmm-threads {t} --f1r2-tar-gz {q(f1r2)} -O {q(raw)}'))
         run(gatk(f'LearnReadOrientationModel -I {q(f1r2)} -O {q(priors)}'))
         contamination = ''
         sites = c.get('somatic_contamination_sites')

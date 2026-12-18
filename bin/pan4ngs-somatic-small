@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Source-aligned tumor-only steps 160 -> 161 -> per-chromosome Mutect2 gather."""
+import argparse,importlib.machinery,importlib.util,json,math,subprocess,sys
+from pathlib import Path
+loader=importlib.machinery.SourceFileLoader('somatic_shared',str(Path(__file__).with_name('pan4ngs-somatic')))
+spec=importlib.util.spec_from_loader('somatic_shared',loader);h=importlib.util.module_from_spec(spec);loader.exec_module(h)
+q,run,tool=h.q,h.run,h.tool
+
+def main():
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('stage',choices=['left','markdup','gather']);p.add_argument('--config',required=True);p.add_argument('--id',required=True);p.add_argument('--chr',default='');p.add_argument('--cpus',type=int,default=24);p.add_argument('--memory-gb',type=float,default=160);p.add_argument('--inputs',nargs='+',required=True);a=p.parse_args()
+ c=json.loads(Path(a.config).read_text());s=a.id;chr=a.chr;t=a.cpus;ref=c['somatic_ref'];reference=h.read_fai(ref+'.fai')
+ if c.get('somatic_reference_build')!='CHM13v2.0':raise ValueError('Require CHM13v2.0 somatic reference')
+ if t<1 or not math.isfinite(a.memory_gb) or a.memory_gb<2:raise ValueError('Require >=1 CPU and >=2 GB memory')
+ if a.stage!='gather' and (chr not in c['chromosomes'] or chr not in reference):raise ValueError('Unknown chromosome')
+ if a.stage=='left':
+  if len(a.inputs)!=2:raise ValueError('Require sorted projected BAM and adjacent index')
+  bam=a.inputs[0]
+  run(tool(c,'samtools',f'samtools quickcheck -v {q(bam)}'))
+  out=Path(f'{s}.{chr}.left');out.mkdir()
+  count=int(h.capture(c,'samtools',f'samtools view -c {q(bam)} {q(c["path_prefix"]+chr)}'))
+  status={'sample':s,'chromosome':chr,'input_mapped_records':count,'status':'ready' if count else 'zero_reads_skipped','graph_policy':'sample-derived CPC2 diploid graph'}
+  if count:
+   projected=out/'projected.bam';normalized=out/'normalized.bam';left=out/f'{s}.{chr}.left.bam'
+   run(tool(c,'samtools',f'samtools view -b -o {q(projected)} {q(bam)} {q(c["path_prefix"]+chr)}'))
+   normalize=f'{q(sys.executable)} {q(Path(__file__).with_name("pan4ngs-somatic").resolve())} normalize --config {q(a.config)} --id {q(s)}'
+   run(tool(c,'samtools',f'samtools view -h {q(projected)}')+' | '+normalize+' | '+tool(c,'samtools',f'samtools view -b -o {q(normalized)} -'))
+   run(tool(c,'freebayes',f'bamleftalign --fasta-reference {q(ref)} --compressed < {q(normalized)}')+f' > {q(left)}')
+   h.require_outputs([left]);run(tool(c,'samtools',f'samtools index -@ {max(0,t-1)} {q(left)}'))
+   h.validate_bam(c,str(left),s,reference);projected.unlink();normalized.unlink()
+  (out/'status.json').write_text(json.dumps(status,indent=2)+'\n');return
+ if a.stage=='markdup':
+  if len(a.inputs)!=1:raise ValueError('Require one chromosome left-alignment directory')
+  folder=Path(a.inputs[0]);status=json.loads((folder/'status.json').read_text())
+  if status['sample']!=s or status['chromosome']!=chr or status['status']!='ready':raise ValueError('Left-alignment status mismatch')
+  bam=folder/f'{s}.{chr}.left.bam';h.validate_bam(c,str(bam),s,reference)
+  target=Path(f'{s}.{chr}.dedup.bam');metrics=f'{s}.{chr}.markdup.txt';java=f'-Xmx{max(1,math.floor(a.memory_gb*.75))}g -XX:ActiveProcessorCount={t}'
+  run(tool(c,'gatk4',f'gatk --java-options {q(java)} MarkDuplicates -I {q(bam)} -O {q(target)} -M {q(metrics)} --REMOVE_DUPLICATES false --CREATE_INDEX true'))
+  native=target.with_suffix('.bai');adjacent=Path(str(target)+'.bai')
+  if native.is_file():native.rename(adjacent)
+  else:run(tool(c,'samtools',f'samtools index -@ {max(0,t-1)} {q(target)}'))
+  h.require_outputs([target,adjacent,metrics]);h.validate_bam(c,str(target),s,reference)
+  Path(f'{s}.{chr}.markdup.json').write_text(json.dumps({'sample':s,'chromosome':chr,'duplicates':'GATK MarkDuplicates; marked, not removed','gatk_version':h.capture(c,'gatk4','gatk --version').strip(),'input':str(bam),'requested_cpus':t,'requested_memory_gb':a.memory_gb},indent=2)+'\n');return
+ # Native per-chromosome filtered VCFs, with explicit coverage/skip accounting.
+ statuses={};calls={}
+ for name in a.inputs:
+  folder=Path(name)
+  if (folder/'status.json').is_file():
+   status=json.loads((folder/'status.json').read_text());chrom=status['chromosome']
+   if chrom in statuses or status.get('status') not in ['ready','zero_reads_skipped']:raise ValueError('Duplicate/invalid chromosome status')
+   statuses[chrom]=status
+  else:
+   meta=json.loads((folder/'provenance.json').read_text());chrom=meta.get('region')
+   if chrom in calls or not chrom:raise ValueError('Duplicate/missing Mutect2 chromosome region')
+   if meta.get('case')!=f'{s}.{chrom}' or meta.get('mode')!='tumor_only':raise ValueError('Mutect2 case/mode mismatch')
+   vcf=folder/f'{s}.{chrom}.filtered.vcf.gz';h.require_outputs([vcf,str(vcf)+'.tbi']);calls[chrom]=vcf
+ if set(statuses)!=set(c['chromosomes']):raise ValueError('Incomplete chromosome status ledger')
+ if len({v['sample'] for v in statuses.values()})!=1:raise ValueError('Mixed samples in chromosome ledger')
+ ready={chrom for chrom,info in statuses.items() if info['status']=='ready'}
+ if not ready or set(calls)!=ready:raise ValueError('Missing or unexpected chromosome Mutect2 calls')
+ out=Path(s+'.somatic');out.mkdir();target=out/f'{s}.somatic.filtered.vcf.gz'
+ ordered=[calls[chrom] for chrom in reference if chrom in ready]
+ run(tool(c,'bcftools','bcftools concat -a -Oz -o '+q(target)+' '+' '.join(q(f) for f in ordered)))
+ run(tool(c,'bcftools',f'bcftools index -t {q(target)}'));h.require_outputs([target,str(target)+'.tbi'])
+ final=out/f'{s}.somatic.final.vcf.gz'
+ run(tool(c,'bcftools',f'bcftools view -f PASS,. -Oz -o {q(final)} {q(target)}'))
+ run(tool(c,'bcftools',f'bcftools index -t {q(final)}'));h.require_outputs([final,str(final)+'.tbi'])
+ (out/'chromosome_status.json').write_text(json.dumps({'case':s,'chromosomes':statuses,'called_chromosomes':[x for x in reference if x in ready],'zero_read_chromosomes':[x for x in reference if x in statuses and x not in ready],'scope':'chromosomes without mapped reads are explicitly skipped; no genome-wide completeness or accuracy claim'},indent=2)+'\n')
+if __name__=='__main__':main()
