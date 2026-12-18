@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 p=argparse.ArgumentParser();p.add_argument('--output',required=True);p.add_argument('--snapshot-date',required=True,help='Snapshot date YYYY-MM-DD');a=p.parse_args()
 out=Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
 name='Pan4NGS-0.4.0-dev';source=out/name;source.mkdir()
-files=[Path(x) for x in ['main.nf','nextflow.config','README.md','LICENSE','CITATION.cff','requirements-test.txt','.gitignore','scripts/package_somatic.py','scripts/draw_workflow.py']]
+files=[Path(x) for x in ['main.nf','nextflow.config','README.md','CHANGELOG.md','LICENSE','CITATION.cff','requirements-test.txt','.gitignore','scripts/package_somatic.py','scripts/draw_workflow.py']]
 for folder in ['bin','conf','examples','modules','workflows','tests','docs','resources','.github']:
  files.extend(f.relative_to(ROOT) for f in (ROOT/folder).rglob('*') if f.is_file() and '__pycache__' not in f.parts and f.suffix!='.pyc' and f.name!='.DS_Store')
 entries=[]
