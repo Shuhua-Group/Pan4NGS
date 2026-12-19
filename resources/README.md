@@ -11,7 +11,7 @@ Choose the CHM13v2-anchored CPC2 GBZ and its matching haplotype index. Record bo
 | DeepVariant / PanGenie | `examples/resources.json` | DeepVariant additionally needs cleaned CHM13 FASTA and PAR BED |
 | DeepVariant / PanGenie with CRAM | `examples/resources.bam_cram.json` | Exact original CRAM decoding FASTA |
 | Germline Manta / CNVnator / ExpansionHunter | `examples/resources.discovery.json` | Exact CHM13 FASTA; CNV bin/autosomes for CNVnator; validated CHM13 catalog and metadata for ExpansionHunter |
-| Tumor-only Mutect2 / Manta | `examples/resources.somatic.json` | CHM13 somatic FASTA; dictionary for Mutect2; optional matching AF/PoN/contamination VCFs |
+| Somatic Mutect2 / Manta | `examples/resources.somatic.json` | CHM13 somatic FASTA; dictionary for Mutect2; optional matching AF/PoN/contamination VCFs |
 
 Every template requires matching CPC2 GBZ and `.hapl` resources, KMC/KFF and vg haplotype sampling. Alignment-based branches also use Giraffe and caller-specific projection/preparation. PanGenie consumes the personal graph and paired reads directly. When using CRAM with any template, configure the exact original `input_cram_ref` separately from the CHM13 caller reference.
 
@@ -43,9 +43,9 @@ Run preflight separately. The initial scan reads entire assets to calculate hash
 Third-party tool and resource licenses remain separate from the software MIT
 license. This repository does not bundle reference assets, repeat catalogs or tool images.
 
-## Somatic development resources
+## Somatic resources
 
-The current somatic workflow is tumor-only and uses the same sample-derived personal-graph preparation: KMC/KFF, matching CPC2 GBZ + `.hapl`, then Giraffe. The SNV/Indel branch additionally requires FreeBayes `bamleftalign`, GATK 4 MarkDuplicates and bcftools. For `--analysis_type somatic`, use `examples/resources.somatic.json` and the [somatic quick start](../docs/SOMATIC_QUICK_START.md). GATK 4 and Manta are separate tool images; all caller resources use CHM13 coordinates. Add `--analysis-type somatic` to `pan4ngs-preflight` to inventory/hash the somatic FASTA, dictionary, optional VCF/index resources and relevant images.
+The somatic workflow uses KMC read counts and a matching CPC2 GBZ and `.hapl` index to build each sample’s graph before Giraffe mapping. The SNV/Indel branch additionally requires FreeBayes `bamleftalign`, GATK 4 MarkDuplicates and bcftools. For `--analysis_type somatic`, use `examples/resources.somatic.json` and the [somatic quick start](../docs/SOMATIC_QUICK_START.md). GATK 4 and Manta are separate tool images; all caller resources use CHM13 coordinates. Add `--analysis-type somatic` to `pan4ngs-preflight` to inventory/hash the somatic FASTA, dictionary, optional VCF/index resources and relevant images.
 
 ## Germline discovery resources
 

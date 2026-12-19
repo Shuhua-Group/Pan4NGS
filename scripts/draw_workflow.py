@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'docs/images';OUT.mkdir(parents=True,exist_ok=True)
 W,H,SCALE=1800,1370,2
 im=Image.new('RGB',(W*SCALE,H*SCALE),'white');d=ImageDraw.Draw(im)
-svg=[f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="title desc">', '<title id="title">Pan4NGS workflow</title><desc id="desc">Shared sample-specific CPC2 graph construction and graph alignment, followed by SV/CNV/STR, germline SNV/Indel, or tumor-only somatic analysis. PanGenie takes personal GBZ and paired reads directly. SV-aware alignments preserve supplementary evidence. Somatic SNV preparation uses left alignment and GATK duplicate marking before Mutect2.</desc>','<rect width="100%" height="100%" fill="white"/>']
+svg=[f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="title desc">', '<title id="title">Pan4NGS workflow</title><desc id="desc">Shared sample-specific CPC2 graph construction and graph alignment, followed by SV/CNV/STR, germline SNV/Indel, or somatic analysis. PanGenie takes personal GBZ and paired reads directly. SV-aware alignments preserve supplementary evidence. Somatic SNV preparation uses left alignment and GATK duplicate marking before Mutect2.</desc>','<rect width="100%" height="100%" fill="white"/>']
 fonts={};fontdir=Path('/System/Library/Fonts/Supplemental')
 INK='#253b4d';MUTED='#526779';BLUE='#356eaa';GREEN='#287f68';PURPLE='#7953a1'
 def text(x,y,s,size=23,color=INK,bold=False,anchor='middle'):
@@ -67,7 +67,7 @@ line([(900,335),(900,365),(310,365)]);line([(900,365),(1490,365)])
 for x,c in [(310,GREEN),(900,BLUE),(1490,PURPLE)]:arrow([(x,365),(x,410)],c)
 panel(40,'SV / CNV / STR','Graph genotyping + alignment-based discovery',GREEN,'#f3f9f6')
 panel(630,'Germline SNV / Indel','DeepVariant calling',BLUE,'#f3f7fc')
-panel(1220,'Somatic · tumor-only','SNV / Indel calling + SV candidates',PURPLE,'#f8f4fc')
+panel(1220,'Somatic','SNV / Indel calling + SV candidates',PURPLE,'#f8f4fc')
 
 # SV tower: the graph route and the alignment route are visibly separate.
 pill(80,520,460,'Personal GBZ + paired reads',GREEN,'#e1f0e8')
@@ -103,7 +103,7 @@ node(1260,1130,210,110,'Filter + combine',['SNV / Indel VCFs'],PURPLE,fill='#ece
 for y in [730,900,1070]:arrow([(1365,y),(1365,y+60)],PURPLE)
 node(1510,620,210,140,'SV evidence BAM',['Supplementary / SA','Mate repair · sort','Mark duplicates'],PURPLE,stroke='#d9cae8',size=21)
 arrow([(1615,760),(1615,870)],PURPLE)
-node(1510,870,210,100,'Manta',['Tumor-only mode'],PURPLE,stroke='#d9cae8',size=23)
+node(1510,870,210,100,'Manta',[],PURPLE,stroke='#d9cae8',size=23)
 arrow([(1615,970),(1615,1130)],PURPLE)
 node(1510,1130,210,110,'SV candidates',['Native tumorSV VCF','Unscored'],PURPLE,fill='#ece3f5',stroke='#cbb5df',size=21)
 svg.append('</svg>')

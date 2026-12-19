@@ -1,10 +1,10 @@
-# Pan4NGS tumor-only quick start
+# Pan4NGS somatic quick start
 
 **Version:** 0.3.0
 **Input:** paired-end short-read WGS, supplied as FASTQ or BAM/CRAM read sources
 **Coordinates:** CHM13v2.0
 
-Use Mutect2 to call tumor-only SNVs and short indels, or Manta to identify unscored SV candidates. Both routes use the same k-mer sampling, personalized graph construction and Giraffe mapping steps as the alignment-based germline workflows. Leave the `normal` column empty. Pan4NGS rejects matched-normal assignments.
+Use Mutect2 to call somatic SNVs and short indels or Manta to identify unscored SV candidates. Both routes use the same k-mer sampling, personalized graph construction and Giraffe mapping steps as the alignment-based germline workflows.
 
 ## 1. Prepare tools and resources
 
@@ -56,22 +56,22 @@ For Manta, use `--variant-type sv` and a different output lock. Run preflight se
 ## 2. List tumor samples
 
 ```bash
-cp examples/samples.tumor_only.fastq.csv samples.csv
-cp examples/pairs.tumor_only.csv pairs.csv
+cp examples/samples.somatic.fastq.csv samples.csv
+cp examples/pairs.somatic.csv pairs.csv
 ```
 
 `samples.csv`:
 
 ```csv
 sample,sex,fastq_1,fastq_2,alignment
-CASE02_T,auto,/data/CASE02_T.R1.fastq.gz,/data/CASE02_T.R2.fastq.gz,
+CASE01_T,auto,/data/CASE01_T.R1.fastq.gz,/data/CASE01_T.R2.fastq.gz,
 ```
 
-`pairs.csv` retains the existing case-sheet format; **leave `normal` empty**:
+In `pairs.csv`, enter one tumor sample per case. Leave `normal` empty and keep the trailing comma. Pan4NGS rejects matched-normal assignments before starting any tasks.
 
 ```csv
 pair,tumor,normal
-CASE02,CASE02_T,
+CASE01,CASE01_T,
 ```
 
 Each sample must appear in exactly one tumor role, with unique sample/case IDs. Multi-lane FASTQs use equal, ordered semicolon-separated R1/R2 path lists. All lanes are treated as one merged library; library-aware and UMI workflows are not implemented. The `sex` column is retained for sample-sheet compatibility but does not impose germline ploidy on somatic calling.
@@ -80,25 +80,25 @@ For BAM/CRAM use `examples/samples.somatic.bam_cram.csv` and `examples/pairs.som
 
 ## 3. Run a branch
 
-**Tumor-only SNV/Indel — Mutect2**
+**Somatic SNV/Indel calling with Mutect2**
 
 ```bash
 nextflow run main.nf \
   --analysis_type somatic --variant_type snv_indel \
   --input_type fastq --input samples.csv --pairs pairs.csv \
   --resources resources.json --process_cpus 24 --process_memory '160 GB' \
-  --outdir results/tumor_only_snv_indel -work-dir work/tumor_only_snv_indel \
+  --outdir results/somatic_snv_indel -work-dir work/somatic_snv_indel \
   -profile slurm -resume
 ```
 
-For **tumor-only SV candidates**, run Manta separately.
+**Somatic SV candidates with Manta**
 
 ```bash
 nextflow run main.nf \
   --analysis_type somatic --variant_type sv \
   --input_type fastq --input samples.csv --pairs pairs.csv \
   --resources resources.json \
-  --outdir results/tumor_only_sv -work-dir work/tumor_only_sv \
+  --outdir results/somatic_sv -work-dir work/somatic_sv \
   -profile slurm -resume
 ```
 
@@ -108,11 +108,11 @@ Mutect2 uses allocated PairHMM threads and a Java heap of 75% of task memory. Ma
 
 ## 4. Read the outputs
 
-Both tumor-only branches use read k-mers to sample CPC2 haplotypes before Giraffe mapping. For somatic SNV/Indel, **the same SURJECT process used by germline SNV/Indel** produces the coordinate-sorted graph-projected BAM. The following steps prepare and filter the calls.
+Both somatic branches use read k-mers to sample CPC2 haplotypes before Giraffe mapping. For somatic SNV/Indel, **the same SURJECT process used by germline SNV/Indel** produces the coordinate-sorted graph-projected BAM. The following steps prepare and filter the calls.
 
 1. Extract each configured chromosome, normalize coordinate names to CHM13, and left-align with `bamleftalign`.
 2. Run **GATK MarkDuplicates**, retaining duplicate-marked reads (`REMOVE_DUPLICATES=false`) and an adjacent BAM index.
-3. Run tumor-only Mutect2 **per chromosome**. Learn orientation priors and run FilterMutectCalls for that chromosome. When sites are supplied, estimate contamination separately for each chromosome before filtering. These estimates may be unstable when few informative sites are available. ABRA2 is specific to the germline DeepVariant workflow.
+3. Run Mutect2 **per chromosome**. Learn orientation priors and run FilterMutectCalls for that chromosome. When sites are supplied, estimate contamination separately for each chromosome before filtering. These estimates may be unstable when few informative sites are available. ABRA2 is specific to the germline DeepVariant workflow.
 4. Check each chromosome against the case ID, tumor sample and VCF header. Concatenate the filtered VCFs and select records marked `PASS` or `.` (unfiltered) for a second VCF. Preserve the native INFO and FORMAT fields. Both callsets are indexed.
 
 No mapped reads on a chromosome produce an explicit `zero_reads_skipped` status, rather than an invented negative result. All configured chromosomes must have a status; every `ready` chromosome must have a caller output. A sample with no callable chromosomes fails. Read-based skips are not a claim of complete genome coverage.
@@ -125,11 +125,11 @@ For **Manta SV**, `vg surject --supplementary` retains supplementary alignments 
 | Combined filtered calls | `somatic/snv_indel/<case>.somatic/<case>.somatic.filtered.vcf.gz` and `.tbi` | All native FilterMutectCalls records, including filtered records |
 | Final selected calls | `somatic/snv_indel/<case>.somatic/<case>.somatic.final.vcf.gz` and `.tbi` | `PASS`/`.` records selected with bcftools; no multiallelic splitting or genotype rewriting |
 | Chromosome ledger | `somatic/snv_indel/<case>.somatic/chromosome_status.json` | Called and zero-read chromosomes |
-| Manta | `somatic/sv/<case>.manta/results/variants/tumorSV.vcf.gz` and `.tbi` | Native **unscored tumor-only SV candidates**, not a confirmed somatic callset |
+| Manta | `somatic/sv/<case>.manta/results/variants/tumorSV.vcf.gz` and `.tbi` | Native SV candidates without somatic scores |
 
-Chromosome left-alignment outputs, duplicate-marked BAMs, GATK metrics and provenance files appear under `somatic/preparation/`; Manta's evidence BAM, index, metrics and provenance are under `somatic/alignments/<sample>/`. Execution reports are in `pipeline_info/`. A case sheet with a matched normal remains unsupported and is rejected before any preparation task.
+Chromosome left-alignment outputs, duplicate-marked BAMs, GATK metrics and provenance files appear under `somatic/preparation/`; Manta's evidence BAM, index, metrics and provenance are under `somatic/alignments/<sample>/`. Execution reports are in `pipeline_info/`.
 
-Tumor-only calls can include inherited variants and artifacts. The workflow does not estimate tumor purity, ploidy or absolute copy number.
+Without a matched normal sample, calls can include inherited variants and artifacts. The workflow does not estimate tumor purity, ploidy or absolute copy number.
 
 ## 5. Check the run
 

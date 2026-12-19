@@ -1,6 +1,6 @@
 # Pan4NGS
 
-Pan4NGS is a Nextflow DSL2 workflow for germline and tumor-only somatic variant analysis of human short-read whole genomes. It uses read k-mers to select haplotypes from the CHM13v2-anchored CPC2 pangenome and builds a personalized graph for each sample.
+Pan4NGS is a Nextflow DSL2 workflow for germline and somatic variant analysis of human short-read whole genomes. It uses read k-mers to select haplotypes from the CHM13v2-anchored CPC2 pangenome and builds a personalized graph for each sample.
 
 ![Pan4NGS workflow](docs/images/pan4ngs-workflow.svg)
 
@@ -19,12 +19,12 @@ Start with paired-end FASTQ files (`.fastq.gz`) or paired reads extracted from G
 | Run the three alignment-based SV, CNV and STR analyses | Manta, CNVnator and ExpansionHunter | `discovery` | [Combined run](docs/GERMLINE_DISCOVERY.md#2-run-the-branches) |
 | Call germline SNVs and short indels | DeepVariant | `snv_indel` | [Small variants](docs/USER_MANUAL.md#snvindel-calling-from-fastq) |
 
-**Somatic** analysis is tumor-only. Add `--analysis_type somatic --pairs pairs.csv` and leave the `normal` field empty. See the [tumor-only quick start](docs/SOMATIC_QUICK_START.md).
+**Somatic** analysis uses Mutect2 or Manta. Add `--analysis_type somatic --pairs pairs.csv` and follow the [somatic quick start](docs/SOMATIC_QUICK_START.md).
 
 | Goal | Tool | `--variant_type` |
 |---|---|---|
-| Call tumor-only SNVs and short indels | Mutect2 | `snv_indel` |
-| Identify unscored SV candidates in the tumor | Manta | `sv` |
+| Call somatic SNVs and short indels | Mutect2 | `snv_indel` |
+| Identify unscored SV candidates | Manta | `sv` |
 
 PanGenie uses read k-mers to genotype a phased panel derived from the personalized graph. This branch skips read alignment. The other branches use Giraffe to map reads to that graph and `vg surject` to project alignments onto CHM13v2. The [workflow guide](docs/USER_MANUAL.md#workflow-and-additional-settings) explains how the pipeline prepares alignments for each caller.
 
@@ -117,17 +117,17 @@ nextflow run main.nf \
 
 To run a single caller, use `sv_calling`, `cnv` or `str` in both commands. Use a separate lock file and output directory for each run. [Resource requirements by caller](docs/GERMLINE_DISCOVERY.md#1-configure-the-resources).
 
-**Tumor-only somatic analysis**
+**Somatic analysis**
 
 Each tumor sample must occur once in the `tumor` column of `pairs.csv`. Keep the final comma so the `normal` field stays empty.
 
 ```bash
 cp examples/resources.somatic.json resources.somatic.json
-cp examples/samples.tumor_only.fastq.csv samples.tumor.csv
-cp examples/pairs.tumor_only.csv pairs.csv
+cp examples/samples.somatic.fastq.csv samples.somatic.csv
+cp examples/pairs.somatic.csv pairs.csv
 # Edit the three files before continuing.
 python3 bin/pan4ngs-preflight --analysis-type somatic --variant-type snv_indel \
-  --resources resources.somatic.json --output resources.tumor_only_snv_indel.lock.json
+  --resources resources.somatic.json --output resources.somatic_snv_indel.lock.json
 ```
 
 Run Mutect2 on each tumor.
@@ -135,13 +135,13 @@ Run Mutect2 on each tumor.
 ```bash
 nextflow run main.nf \
   --analysis_type somatic --variant_type snv_indel --input_type fastq \
-  --input samples.tumor.csv --pairs pairs.csv \
+  --input samples.somatic.csv --pairs pairs.csv \
   --resources resources.somatic.json \
-  --outdir results/tumor_only_snv_indel -work-dir work/tumor_only_snv_indel \
+  --outdir results/somatic_snv_indel -work-dir work/somatic_snv_indel \
   -profile slurm -resume
 ```
 
-For Manta candidates, set `--variant-type sv` in preflight and `--variant_type sv` in Nextflow. Use a separate lock, output directory and work directory. The current workflow rejects matched-normal assignments. Tool/resource setup and BAM/CRAM examples are in the [somatic guide](docs/SOMATIC_QUICK_START.md).
+For Manta candidates, set `--variant-type sv` in preflight and `--variant_type sv` in Nextflow. Use a separate lock, output directory and work directory. Tool/resource setup and BAM/CRAM examples are in the [somatic guide](docs/SOMATIC_QUICK_START.md).
 
 The default request is **24 CPUs and 160 GB RAM per task**. For Slurm account/partition configuration, BAM/CRAM launch commands and resource adjustments, follow the [user guide](docs/USER_MANUAL.md#4-choose-a-workflow-and-run-it).
 
@@ -156,10 +156,10 @@ Paths below are relative to the selected `--outdir`. Replace `<sample>` or `<cas
 | Manta germline SV | `germline/sv_calling/<sample>.sv_calling/results/variants/diploidSV.vcf.gz` and `.tbi` |
 | CNVnator autosomal CNV | `germline/cnv/<sample>.cnv/<sample>.cnvnator.calls.txt` and `<sample>.root` |
 | ExpansionHunter STR | `germline/str/<sample>.str/<sample>.vcf` and `.json` |
-| Mutect2 tumor-only SNV/Indel | `somatic/snv_indel/<case>.somatic/<case>.somatic.final.vcf.gz` and `.tbi` |
-| Manta tumor-only SV candidates | `somatic/sv/<case>.manta/results/variants/tumorSV.vcf.gz` and `.tbi` |
+| Mutect2 somatic SNV/Indel | `somatic/snv_indel/<case>.somatic/<case>.somatic.final.vcf.gz` and `.tbi` |
+| Manta somatic SV candidates | `somatic/sv/<case>.manta/results/variants/tumorSV.vcf.gz` and `.tbi` |
 
-Mutect2 retains the full filtered callset and a chromosome status report. Its final VCF includes both `PASS` and unfiltered (`.`) records. Tumor-only results can include inherited variants. Manta candidates lack a somatic score.
+Mutect2 retains the full filtered callset and a chromosome status report. Its final VCF includes both `PASS` and unfiltered (`.`) records. Somatic calls may include inherited variants. Manta reports unscored SV candidates.
 
 The PanGenie VCF can also contain SNVs and indels. Check panel membership before combining samples. An allele absent from a sample’s panel was never tested. A panel genotype does not establish absolute copy number.
 

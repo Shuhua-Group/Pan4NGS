@@ -12,7 +12,7 @@ The [tested workflow](https://github.com/Shuhua-Group/Pan4NGS/tree/dc89ae04a6ec4
 |---|---:|---:|
 | DeepVariant and PanGenie | 6 | 15 |
 | Germline SV, CNV and STR workflows | 8 | 0 |
-| Tumor-only Mutect2 and Manta | 4 | 11 |
+| Somatic Mutect2 and Manta | 4 | 11 |
 
 The 44 routing cases used stub tasks. They covered FASTQ and BAM/CRAM input selection, repeated lane and resource filenames, incorrect parameter names, empty or malformed input sheets and unsupported matched-normal designs.
 

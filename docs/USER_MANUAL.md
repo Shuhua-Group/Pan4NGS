@@ -1,6 +1,6 @@
 # Pan4NGS user guide
 
-Pan4NGS is a Nextflow DSL2 workflow for germline and tumor-only somatic variant analysis of human short-read whole genomes. It uses read k-mers to select haplotypes from the CHM13v2-anchored CPC2 pangenome and builds a personalized graph for each sample.
+Pan4NGS is a Nextflow DSL2 workflow for germline and somatic variant analysis of human short-read whole genomes. It uses read k-mers to select haplotypes from the CHM13v2-anchored CPC2 pangenome and builds a personalized graph for each sample.
 
 **Version:** 0.3.0 · **Platform:** Linux
 
@@ -16,8 +16,8 @@ Choose a route below. Steps 1–5 walk through DeepVariant or PanGenie with one 
 | Autosomal CNV discovery — CNVnator | `--variant_type cnv` | [Discovery guide](GERMLINE_DISCOVERY.md) |
 | Catalog-based STR genotyping — ExpansionHunter | `--variant_type str` | [Discovery guide](GERMLINE_DISCOVERY.md) |
 | Manta + CNVnator + ExpansionHunter | `--variant_type discovery` | [Discovery guide](GERMLINE_DISCOVERY.md) |
-| Tumor-only SNV/Indel — Mutect2 | `--analysis_type somatic --variant_type snv_indel` | [Somatic guide](SOMATIC_QUICK_START.md) |
-| Tumor-only SV candidates — Manta | `--analysis_type somatic --variant_type sv` | [Somatic guide](SOMATIC_QUICK_START.md) |
+| Somatic SNV/Indel — Mutect2 | `--analysis_type somatic --variant_type snv_indel` | [Somatic guide](SOMATIC_QUICK_START.md) |
+| Somatic SV candidates — Manta | `--analysis_type somatic --variant_type sv` | [Somatic guide](SOMATIC_QUICK_START.md) |
 
 Germline is the default. `sv` means PanGenie genotyping in germline mode and Manta candidates in somatic mode. Somatic runs require a case sheet with `normal` empty. Run branches separately, or use `discovery` to run the three germline discovery/repeat branches together. Do not use the baseline DeepVariant resource template unchanged for the new callers; their guides specify the required templates and files.
 
@@ -154,7 +154,7 @@ Use the exact option names below. For example, resource checks use `--variant-ty
 
 | Nextflow option | Value |
 |---|---|
-| `--analysis_type` | `germline` (default) or `somatic` (tumor-only) |
+| `--analysis_type` | `germline` (default) or `somatic` |
 | `--variant_type` | Required. Choose a value from the analysis table above. |
 | `--input_type` | `fastq` or `bam_cram` |
 | `--input`, `--resources` | Sample CSV and resource JSON for this run |
@@ -285,8 +285,8 @@ All routes share read preparation, k-mer counting and graph sampling:
 |---|---|---|
 | Germline SNV/Indel | Sex routing, chromosome splitting, left alignment and ABRA2 | DeepVariant; concatenate chromosome VCFs |
 | Germline SV/CNV/STR | Supplementary/SA-aware projection, mate repair, sorting and duplicate marking | Parallel Manta/CNVnator/ExpansionHunter branches; separate native outputs |
-| Tumor-only SNV/Indel | Shared SNV surjection, chromosome splitting and left alignment, then GATK MarkDuplicates | Per-chromosome Mutect2, orientation model and filtering; combined filtered and final selected VCFs |
-| Tumor-only SV | Supplementary/SA-aware projection, mate repair, sorting and duplicate marking | Manta unscored tumor-only SV candidates |
+| Somatic SNV/Indel | Shared SNV surjection, chromosome splitting and left alignment, then GATK MarkDuplicates | Per-chromosome Mutect2, orientation model and filtering; combined filtered and final selected VCFs |
+| Somatic SV | Supplementary/SA-aware projection, mate repair, sorting and duplicate marking | Manta SV candidates without somatic scores |
 
 The germline DeepVariant route skips duplicate marking. GATK3 RealignerTargetCreator identifies intervals, BEDTools extends them by `expansion_bases` and ABRA2 realigns the reads. For both small-variant routes, the sample identifier supplies the read-group ID. Record the original sequencing platform separately. Somatic Mutect2 does not use ABRA2. The SV evidence paths do not use left alignment or ABRA2. CNVnator uses primary, nonduplicate autosomal depth reads; ExpansionHunter evaluates supplied catalog loci. See the branch guides for resources, commands, result paths and interpretation.
 
@@ -335,7 +335,7 @@ Paths below are relative to `--outdir`.
 | `germline/sv_calling/`, `germline/cnv/`, `germline/str/` | Native outputs and provenance by caller |
 | `somatic/preparation/` | Chromosome-level left alignments, duplicate-marked BAMs and metrics |
 | `somatic/snv_indel/` | Chromosome results, combined VCFs and chromosome status |
-| `somatic/alignments/<sample>/`, `somatic/sv/` | Manta evidence BAM, duplicate metrics, provenance and tumor-only candidate output |
+| `somatic/alignments/<sample>/`, `somatic/sv/` | Manta evidence BAM, duplicate metrics, provenance and unscored SV candidates |
 
 </details>
 
