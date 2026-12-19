@@ -11,7 +11,15 @@ workflow SOMATIC {
     chromosomes
     main:
     // Validate tumor-only case assignments before launching preparation tasks.
-    pairs=Channel.fromPath(params.pairs,checkIfExists:true).splitCsv(header:true).collect()
+    pairs=Channel.fromPath(params.pairs,checkIfExists:true).splitCsv().toList().map { rows ->
+        if (rows.size()<2) error 'Pair sheet is empty'
+        def header=rows[0] as List
+        if (header.sort(false)!=['normal','pair','tumor']) error 'Expected case sheet columns: pair,tumor,normal'
+        rows.tail().collect { fields ->
+            if (fields.size()!=3) error 'Expected three fields per case with an empty normal field'
+            [header,fields as List].transpose().collectEntries()
+        }
+    }
     validated=samples.collect(flat:false).map{[it]}.combine(pairs.map{[it]}).map { rows, cases ->
         if (!cases) error 'Pair sheet is empty'
         def ids=rows.collect{it[0]}.toSet()
@@ -21,10 +29,7 @@ workflow SOMATIC {
             if (!id || !(id ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/) || !caseIds.add(id)) error "Invalid or duplicate pair: $id"
             if (!tumor || !ids.contains(tumor) || (normal && !ids.contains(normal))) error "Unknown or missing sample in pair $id"
             if (normal) error 'Current somatic workflow is tumor-only: leave normal empty'
-            if (tumor==normal) error "Tumor and normal must differ: $id"
-            [tumor,normal].findAll{it}.each { sample ->
-                if (!used.add(sample)) error "Sample used in multiple roles or pairs: $sample; use separate runs for shared normals"
-            }
+            if (!used.add(tumor)) error "Sample used in multiple roles or pairs: $tumor"
             tuple(id,tumor,normal)
         }
         if (used!=ids) error 'Every input sample must occur in exactly one pair-sheet role'
@@ -51,7 +56,7 @@ workflow SOMATIC {
             tuple(tumor,chr,dir)
         }}
         SOMATIC_MARKDUP(ready,cfg,resources)
-        calling=SOMATIC_MARKDUP.out.combine(cases.map{id,tumor,normal -> tuple(tumor,id)},by:0)
+        calling=SOMATIC_MARKDUP.out.alignments.combine(cases.map{id,tumor,normal -> tuple(tumor,id)},by:0)
             .map{tumor,chr,bam,bai,id -> tuple(id,tumor,chr,bam,bai)}
         MUTECT2_CHR(calling,cfg,resources)
         case_status=prepared.join(cases.map{id,tumor,normal -> tuple(tumor,id)},by:0).map{tumor,chrs,dirs,id -> tuple(id,dirs)}
@@ -59,7 +64,7 @@ workflow SOMATIC {
         SOMATIC_GATHER(gathered,cfg,resources)
     } else {
         SOMATIC_BAM(MAP.out,cfg,resources)
-        calling=cases.map{id,tumor,normal -> tuple(tumor,id)}.join(SOMATIC_BAM.out)
+        calling=cases.map{id,tumor,normal -> tuple(tumor,id)}.join(SOMATIC_BAM.out.alignments)
             .map{tumor,id,bam,bai -> tuple(id,tumor,'',[bam,bai])}
         MANTA(calling,cfg,resources)
     }

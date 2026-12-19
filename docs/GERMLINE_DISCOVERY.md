@@ -15,6 +15,7 @@ The PanGenie output path remains `<outdir>/210.pangenie/`, outside the new `germ
 ## 1. Configure the resources
 
 ```bash
+chmod +x bin/pan4ngs-*
 cp examples/resources.discovery.json resources.discovery.json
 ```
 
@@ -47,7 +48,7 @@ Compute hashes with `sha256sum FILE` on Linux. These fingerprints bind files to 
 
 ExpansionHunter estimates repeat lengths at supplied loci; it does **not** discover arbitrary novel TR loci or infer somatic repeat mosaicism. When `sex=auto`, the established chrY/chrX read-count rule is applied to the unprefixed evidence BAM; unresolved sex fails explicitly. Set `male`/`female` in the sample sheet when appropriate, especially if chrX/chrY are absent from the configured projection. The selected label and counts are retained in `<sample>.sex.json`.
 
-Check the resources before running:
+Run preflight separately to record resource checksums. Nextflow does not repeat the hash scan at launch.
 
 ```bash
 bin/pan4ngs-preflight --analysis-type germline --variant-type discovery \
@@ -74,7 +75,7 @@ Replace `discovery` with `sv_calling`, `cnv` or `str` to run only one tool. For 
 
 ## 3. Evidence preparation and interpretation
 
-Read k-mers (KMC, default k=29) guide `vg haplotypes --include-reference --diploid-sampling`; Giraffe maps reads to the resulting personal graph. The new branches project reads with supplementary alignment support, normalize coordinate names and equivalent CIGAR operations, repair mate metadata, coordinate-sort, and mark duplicates. They retain clipping, discordant-pair and supplementary/SA evidence available from projection. Final evidence BAMs are under `germline/alignments/<sample>/`. Independent libraries are currently treated as one merged library per sample; UMI handling is not implemented.
+Read k-mers (KMC, default k=29) guide `vg haplotypes --include-reference --diploid-sampling`; Giraffe maps reads to the resulting personal graph. The new branches project reads with supplementary alignment support, normalize coordinate names and equivalent CIGAR operations, repair mate metadata, coordinate-sort, and mark duplicates. They retain clipping, discordant-pair and supplementary/SA evidence available from projection. Find each evidence BAM, index, duplicate metrics and projection provenance under `germline/alignments/<sample>/`. Independent libraries are currently treated as one merged library per sample; UMI handling is not implemented.
 
 This path **does not use left alignment or ABRA2**. It shares the SV evidence-preparation implementation with tumor-only Manta, with a separate germline resource configuration and separate output names. It does not run somatic callers or introduce tumor/normal roles. PanGenie remains an independent graph-panel branch.
 

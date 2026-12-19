@@ -31,7 +31,9 @@ def tool(config, name, command):
     for folder in [Path.cwd(), Path('resources'), Path('reads'), Path('alignments')]:
         if folder.exists():
             for item in folder.iterdir():
-                if item.is_file():
+                if item.is_symlink() and item.is_dir():
+                    binds.add(str(item.resolve()))
+                elif item.is_file():
                     binds.add(str(item.resolve().parent))
     return f"{q(config.get('runtime', 'singularity'))} exec --bind {q(','.join(sorted(binds)))} {q(image)} {command}"
 
@@ -258,15 +260,17 @@ def main():
                            'duplicates': 'marked, not removed', 'library_policy': 'one merged library per sample'})
         Path(f'{sid}.alignment.json').write_text(json.dumps(provenance, indent=2)+'\n')
         return
-    if not a.tumor or a.tumor == a.normal or len(a.inputs) != (4 if a.normal else 2):
-        raise ValueError('Caller requires tumor BAM/index and optional distinct matched-normal BAM/index')
+    if not a.tumor or len(a.inputs)!=2:
+        raise ValueError('Caller requires one tumor BAM and index')
+    if a.chr and a.chr not in c['chromosomes']:
+        raise ValueError('Unknown calling chromosome')
     tbam = str(Path(a.inputs[0]).resolve())
-    nbam = str(Path(a.inputs[2]).resolve()) if a.normal else None
-    for sample, bam in [(a.tumor,tbam)] + ([(a.normal,nbam)] if nbam else []):
-        validate_bam(c, bam, sample, reference)
-        if not Path(bam+'.bai').is_file():
-            raise ValueError(f'Missing adjacent BAM index: {bam}.bai')
-    provenance.update({'tumor':a.tumor,'normal':a.normal or None,'mode':'paired' if nbam else 'tumor_only',
+    if Path(a.inputs[1]).resolve() != Path(tbam+'.bai').resolve():
+        raise ValueError('Index does not match the staged tumor BAM')
+    validate_bam(c, tbam, a.tumor, reference)
+    if not Path(tbam+'.bai').is_file():
+        raise ValueError(f'Missing adjacent BAM index: {tbam}.bai')
+    provenance.update({'tumor':a.tumor,'normal':None,'mode':'tumor_only',
                        'graph_policy':'sample-derived CPC2 diploid graph', 'region':a.chr or None})
     if a.stage == 'mutect2':
         out = Path(f'{sid}.mutect2'); out.mkdir()
@@ -281,7 +285,7 @@ def main():
         raw = out/f'{sid}.unfiltered.vcf.gz'; filtered = out/f'{sid}.filtered.vcf.gz'
         f1r2 = out/'f1r2.tar.gz'; priors = out/'orientation-priors.tar.gz'
         interval = f' -L {q(a.chr)}' if a.chr else ''
-        inputs = f'-I {q(tbam)}' + (f' -I {q(nbam)} -normal {q(a.normal)}' if nbam else '')
+        inputs = f'-I {q(tbam)}'
         provenance['gatk_version'] = capture(c, 'gatk4', 'gatk --version').strip()
         af=c.get('somatic_af_not_in_resource',1e-6)
         if not isinstance(af,(int,float)) or not math.isfinite(af) or not 0<float(af)<1:raise ValueError('somatic_af_not_in_resource must lie between 0 and 1')
@@ -292,25 +296,22 @@ def main():
         sites = c.get('somatic_contamination_sites')
         if sites:
             validate_vcf_dictionary(sites, reference)
-            for label, bam in [('tumor',tbam)] + ([('normal',nbam)] if nbam else []):
-                run(gatk(f'GetPileupSummaries -R {q(ref)} -I {q(bam)} -V {q(sites)} -L {q(sites)} -O {q(out/(label+".pileups.table"))}'))
-            matched = f' --matched-normal {q(out/"normal.pileups.table")}' if nbam else ''
-            run(gatk(f'CalculateContamination -I {q(out/"tumor.pileups.table")}{matched} -O {q(out/"contamination.table")} --tumor-segmentation {q(out/"segments.table")}'))
+            run(gatk(f'GetPileupSummaries -R {q(ref)} -I {q(tbam)} -V {q(sites)} -L {q(a.chr or sites)} -O {q(out/"tumor.pileups.table")}'))
+            run(gatk(f'CalculateContamination -I {q(out/"tumor.pileups.table")} -O {q(out/"contamination.table")} --tumor-segmentation {q(out/"segments.table")}'))
             contamination = f' --contamination-table {q(out/"contamination.table")} --tumor-segmentation {q(out/"segments.table")}'
-        run(gatk(f'FilterMutectCalls -R {q(ref)} -V {q(raw)} --stats {q(str(raw)+".stats")} --orientation-bias-artifact-priors {q(priors)}{contamination} -O {q(filtered)}'))
+        run(gatk(f'FilterMutectCalls -R {q(ref)}{interval} -V {q(raw)} --stats {q(str(raw)+".stats")} --orientation-bias-artifact-priors {q(priors)}{contamination} -O {q(filtered)}'))
         require_outputs([raw,str(raw)+'.stats',filtered,str(filtered)+'.tbi',f1r2,priors])
         provenance.update({'population_resource':c.get('somatic_germline_resource'), 'panel_of_normals':c.get('somatic_pon'),
                            'contamination_sites':sites,'contamination_estimation':'performed' if sites else 'not performed (no matching sites supplied)',
                            'output_semantics':'native Mutect2 candidates with FilterMutectCalls FILTER; no multiallelic splitting or PASS-only extraction'})
     else:
         out = Path(f'{sid}.manta')
-        normal_option = f' --normalBam {q(nbam)}' if nbam else ''
         provenance['manta_version'] = capture(c,'manta','configManta.py --version').strip()
-        run(tool(c,'manta',f'configManta.py --tumorBam {q(tbam)}{normal_option} --referenceFasta {q(ref)} --runDir {q(out.resolve())}'))
+        run(tool(c,'manta',f'configManta.py --tumorBam {q(tbam)} --referenceFasta {q(ref)} --runDir {q(out.resolve())}'))
         run(tool(c,'manta',f'{q(out.resolve()/"runWorkflow.py")} -m local -j {t} -g {max(1,math.floor(a.memory_gb))}'))
-        vcf = out/'results'/'variants'/('somaticSV.vcf.gz' if nbam else 'tumorSV.vcf.gz')
+        vcf = out/'results'/'variants'/'tumorSV.vcf.gz'
         require_outputs([vcf,str(vcf)+'.tbi'])
-        provenance['output_semantics'] = 'native somatic-scored SVs, retain FILTER' if nbam else 'native tumor-only SV candidates, not somatic-scored'
+        provenance['output_semantics'] = 'native tumor-only SV candidates, not somatic-scored'
     (out/'provenance.json').write_text(json.dumps(provenance,indent=2)+'\n')
 
 

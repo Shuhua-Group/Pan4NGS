@@ -11,10 +11,11 @@ def tool(name, cmd):
     image=C.get("images",{}).get(name)
     if not image: return cmd
     binds=set(filter(None,C.get("bind","").split(","))); binds.add(str(Path.cwd()))
-    for directory in [Path.cwd(),Path("resources"),Path("reads")]:
+    for directory in [Path.cwd(),Path("resources"),Path("reads"),*Path.cwd().glob("reads[0-9]*")]:
         if directory.exists():
             for item in directory.iterdir():
-                if item.is_file(): binds.add(str(item.resolve().parent))
+                if item.is_symlink() and item.is_dir(): binds.add(str(item.resolve()))
+                elif item.is_file(): binds.add(str(item.resolve().parent))
     return f"{q(C.get('runtime','singularity'))} exec --bind {q(','.join(sorted(binds)))} {q(image)} {cmd}"
 def fifo(source,consumer):
     return f'''mkfifo reads.fq
@@ -39,12 +40,33 @@ def make_chunks(sample,r1s,r2s,cpus):
     lines=int(C["reads_per_chunk"])*4; pigz=tool("pigz",f"pigz -p {min(int(C.get('compression_cpus',4)),cpus)}")
     for fq,prefix in [(r1,"chunks/r1.part"),(r2,"chunks/r2.part")]:
         run(f"zcat {q(fq)} | split -l {lines} -d -a 3 --filter={q(pigz+' > $FILE.fq.gz')} - {q(prefix)}")
+    check_chunks()
+
+def check_chunks():
     n1=len(list(Path("chunks").glob("r1.part*.fq.gz"))); n2=len(list(Path("chunks").glob("r2.part*.fq.gz")))
     if n1==0 or n1!=n2: raise RuntimeError(f"chunk mismatch R1={n1} R2={n2}")
 
+def coordinate_filter(prefix):
+    program = r'''BEGIN {FS=OFS="\t"}
+    function stripref(x) {return index(x,prefix)==1 ? substr(x,length(prefix)+1) : x}
+    /^@SQ\t/ {for(i=2;i<=NF;i++) if($i~/^SN:/) $i="SN:" stripref(substr($i,4))}
+    !/^@/ {
+        $3=stripref($3); $7=stripref($7)
+        for(i=12;i<=NF;i++) {
+            if($i~/^CC:Z:/) $i="CC:Z:" stripref(substr($i,6))
+            if($i~/^(SA|OA|XA):Z:/) {
+                n=split(substr($i,6),rec,";"); tag=substr($i,1,5)
+                for(j=1;j<=n;j++) if(length(rec[j])) tag=tag stripref(rec[j]) ";"
+                $i=tag
+            }
+        }
+    }
+    {print}'''
+    return "LC_ALL=C awk -v "+q("prefix="+prefix)+" "+q(program)
+
 def inspect_panel(path):
     """Check PanGenie's input contract; report the actual sampled allele space."""
-    samples=None;counts={};alleles=0;last_end={};missing=0
+    previous=None;samples=None;counts={};alleles=0;last_end={};missing=0
     with Path(path).open() as stream:
         for line in stream:
             if line.startswith("#CHROM"):
@@ -55,6 +77,8 @@ def inspect_panel(path):
             chrom,pos,ref,alt=fields[0],int(fields[1]),fields[3],fields[4]
             alts=alt.split(",")
             if any(a=="*" or a=="." or any(c in a for c in "<>[]") for a in alts):raise ValueError("PanGenie panel requires sequence-resolved alleles")
+            if chrom in last_end and chrom!=previous:raise ValueError(f"Noncontiguous panel records on {chrom}")
+            previous=chrom
             if pos<=last_end.get(chrom,0):raise ValueError(f"Overlapping or unsorted panel records on {chrom}")
             last_end[chrom]=pos+len(ref)-1
             fmt=fields[8].split(":")
@@ -97,6 +121,7 @@ def main():
             Path("chunks").mkdir(); lines=int(C["reads_per_chunk"])*4; pigz=tool("pigz",f"pigz -p {min(int(C.get('compression_cpus',4)),t)}")
             for fq,prefix in [(f"{s}.combined_R1.fastq.gz","chunks/r1.part"),(f"{s}.combined_R2.fastq.gz","chunks/r2.part")]:
                 run(f"zcat {q(fq)} | split -l {lines} -d -a 3 --filter={q(pigz+' > $FILE.fq.gz')} - {q(prefix)}")
+            check_chunks()
     elif a.stage=="kmc":
         if int(C["kmc_ram"]) > a.memory_gb*0.8: raise ValueError("kmc_ram must leave at least 20% of task memory for overhead; increase --process_memory or lower kmc_ram")
         Path("scratch_file.txt").write_text(v[0]+"\n"+v[1]+"\n")
@@ -114,16 +139,18 @@ def main():
         r1ids={p.name.removeprefix("r1.part") for p in Path(chunks).glob("r1.part*.fq.gz")}
         r2ids={p.name.removeprefix("r2.part") for p in Path(chunks).glob("r2.part*.fq.gz")}
         if not r1ids or r1ids!=r2ids: raise ValueError("Missing or mismatched paired-read chunks")
+        mapper=tool("vg","vg giraffe")
         for r1 in sorted(Path(chunks).glob("r1.part*.fq.gz")):
             cid=r1.name.removeprefix("r1.part").removesuffix(".fq.gz"); r2=Path(chunks)/f"r2.part{cid}.fq.gz"; chunk=Path(f"{s}.chunk{cid}.gam")
             if not r2.is_file(): raise FileNotFoundError(r2)
-            run(tool("vg",f"vg giraffe -Z {q(gbz)} -d {q(dist)} -m {q(mini)} -t {t} -f {q(r1)} -f {q(r2)} -p")+f" > {q(chunk)}")
+            run(f"{mapper} -Z {q(gbz)} -d {q(dist)} -m {q(mini)} -t {t} -f {q(r1)} -f {q(r2)} -p > {q(chunk)}")
+            if not chunk.stat().st_size: raise RuntimeError(f"Empty Giraffe output for chunk {cid}")
             with out.open("ab") as dst,chunk.open("rb") as src: shutil.copyfileobj(src,dst,length=8*1024*1024)
             chunk.unlink()
         if not out.is_file() or out.stat().st_size==0: raise FileNotFoundError("no nonempty mapped chunks")
     elif a.stage=="surject":
         gam,gbz=v; prefix=C["path_prefix"]; Path("chromosomes.path.list").write_text("".join(prefix+c+"\n" for c in C["chromosomes"]))
-        rg=f"ID:1 LB:lib1 SM:{s} PL:MGI PU:unit1"
+        rg=s  # vg expects a read-group ID. Input platform is not known here.
         run(tool("vg",f"vg surject -F chromosomes.path.list -x {q(gbz)} -t {t} --bam-output --sample {q(s)} --read-group {q(rg)} --prune-low-cplx --interleaved --max-frag-len 3000 {q(gam)}")+f" > {q(s)}.giraffe.raw.bam")
         run(tool("samtools",f"samtools sort -@ {t} {q(s)}.giraffe.raw.bam")+f" > {q(s)}.giraffe.sorted.bam"); run(tool("samtools",f"samtools index {q(s)}.giraffe.sorted.bam"))
     elif a.stage=="sex":
@@ -147,8 +174,10 @@ def main():
         bam=v[0]; chrom=a.chr; Path("ref.fa").symlink_to(Path(C["ref"]).resolve()); Path("ref.fa.fai").symlink_to(Path(C["ref"]+".fai").resolve())
         sorted_bam=f"{s}.{chrom}.giraffe.sorted.bam"; left=f"{s}.{chrom}.giraffe.left_shifted.bam"
         one=tool("samtools",f"samtools view -@ {t} -h {q(bam)} {q(C['path_prefix']+chrom)}"); two=tool("samtools",f"samtools view -b -o {q(sorted_bam)}")
-        sed=f"sed 's/{C['path_prefix']}//g;s/SM:{s}\\tID:{s}\\tLB:{s}\\tPL:ILLUMINA\\tPU:{s}/SM:{s}/g'"; run(one+" | "+sed+" | "+two)
-        run(tool("samtools",f"samtools index -@ {t} {q(sorted_bam)}")); count=int(subprocess.check_output(["bash","-euo","pipefail","-c",tool("samtools",f"samtools view -c {q(sorted_bam)}")],text=True))
+        # Rewrite only coordinate fields, never QNAME, read groups or arbitrary tags.
+        convert=coordinate_filter(C['path_prefix'])
+        run(one+" | "+convert+" | "+two)
+        run(tool("samtools",f"samtools index -@ {t} {q(sorted_bam)}")); count=int(subprocess.check_output(["bash","-euo","pipefail","-c",tool("samtools",f"samtools view -c -F 4 {q(sorted_bam)}")],text=True))
         if count==0: raise RuntimeError(f"No mapped reads for expected chromosome {chrom}: {s}; refusing a partial genome result")
         run(tool("freebayes",f"bamleftalign --fasta-reference ref.fa --compressed < {q(sorted_bam)}")+f" > {q(left)}"); run(tool("samtools",f"samtools index -b {q(left)} {q(left)}.bai"))
     elif a.stage=="abra2":
@@ -186,7 +215,14 @@ def main():
         Path(f"{s}.completeness.json").write_text(json.dumps({"sample":s,"sex":sex,"expected_chromosomes":expected,"observed_chromosomes":list(by),"status":"complete","genotype_policy":"preserve_deepvariant"},indent=2)+"\n")
     elif a.stage=="deconstruct":
         gbz=v[0]; raw=f"{s}.gbz.raw.vcf"; gz=f"{s}.gbz.vcf.gz"; panel=f"{s}.pangenie_input.vcf"
-        run(tool("vg",f"vg deconstruct -L 0.75 -t {t} -v {q(gbz)} -P {q(C['path_prefix'])}")+f" > {q(raw)}"); run(f"sed 's/{C['path_prefix']}//g' {q(raw)} | "+tool("bcftools",f"bgzip --threads {t}")+f" > {q(gz)}"); run(tool("bcftools",f"tabix {q(gz)}")); Path(raw).unlink()
+        run(tool("vg",f"vg deconstruct -L 0.75 -t {t} -v {q(gbz)} -P {q(C['path_prefix'])}")+f" > {q(raw)}")
+        prefix=C['path_prefix']
+        with open(C['ref']+'.fai') as fai, open('contig_names.tsv','w') as names:
+            for row in fai:
+                name=row.split('\t')[0]
+                names.write(f"{prefix}{name}\t{name}\n")
+        run(tool("bcftools",f"bcftools annotate --rename-chrs contig_names.tsv --threads {t} -Oz -o {q(gz)} {q(raw)}"))
+        run(tool("bcftools",f"tabix -p vcf {q(gz)}")); Path(raw).unlink()
         chroms=','.join(C['chromosomes']); one=tool("bcftools",f"bcftools view --threads {t} -r {q(chroms)} -e 'F_MISSING > 0.2' -s {q('^'+C['exclude_graph_sample'])} --force-samples {q(gz)}"); two=tool("bcftools",f"bcftools view --threads {t} --min-ac 1"); three=tool("bcftools",f"bcftools view --threads {t} --trim-alt-alleles")
         run(one+" | "+two+" | "+three+f" > {q(panel)}")
         Path(f"{s}.panel.json").write_text(json.dumps(inspect_panel(panel),indent=2)+"\n")

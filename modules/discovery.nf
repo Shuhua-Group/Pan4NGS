@@ -5,11 +5,13 @@ process EVIDENCE_BAM {
     tuple val(id), val(input_sex), path(r1), path(r2), path(gbz), path(dist), path(mini), path(gam)
     path cfg; path resources, stageAs:'resources/*'
     output:
-    tuple val(id), val(input_sex), path("${id}.germline.bam"), path("${id}.germline.bam.bai")
+    tuple val(id), val(input_sex), path("${id}.germline.bam"), path("${id}.germline.bam.bai"), emit: alignments
+    path "${id}.alignment.json", emit: provenance
+    path "${id}.markdup.txt", emit: metrics
     script:
     """pan4ngs-discovery bam --config '${cfg}' --id '${id}' --cpus ${task.cpus} --memory-gb ${task.memory.toGiga()} --inputs '${gam}' '${gbz}'"""
     stub:
-    """touch ${id}.germline.bam ${id}.germline.bam.bai"""
+    """touch ${id}.germline.bam ${id}.germline.bam.bai ${id}.alignment.json ${id}.markdup.txt"""
 }
 
 process GERMLINE_CALL {

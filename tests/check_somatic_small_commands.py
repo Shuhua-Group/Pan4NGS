@@ -31,7 +31,7 @@ elif a.stage=='left':
  for suffix in ['.left.bam','.left.bam.bai']:(d/(s+'.'+ch+suffix)).write_text('MOCK')
 elif a.stage=='markdup':
  assert a.inputs[0].endswith(s+'.'+ch+'.left')
- for suffix in ['.dedup.bam','.dedup.bam.bai']:Path(s+'.'+ch+suffix).write_text('MOCK')
+ for suffix in ['.dedup.bam','.dedup.bam.bai','.markdup.txt','.markdup.json']:Path(s+'.'+ch+suffix).write_text('MOCK')
 elif a.stage=='mutect2':
  assert a.tumor=='T' and ch in ['chr1','chr2'] and s=='CASE.'+ch
  assert a.inputs[0]=='T.'+ch+'.dedup.bam'
@@ -56,6 +56,8 @@ workflow {{
 r=subprocess.run([a.nextflow,'run',str(out/'main.nf'),'-ansi-log','false','-work-dir',str(out/'work')],cwd=out,env=dict(os.environ,NXF_OFFLINE='true'),text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=180);(out/'console.log').write_text(r.stdout);assert r.returncode==0,r.stdout
 received=[json.loads(x.read_text()) for x in (out/'work').glob('*/*/received.json')]
 assert len(received)==13,received
+for suffix in ['markdup.json','markdup.txt']:
+ assert len(list((out/'results/somatic/preparation/161.markdup').glob('*.'+suffix)))==2
 for stage in ['left','markdup','mutect2']:assert {x['chr'] for x in received if x['stage']==stage}=={'chr1','chr2'},received
 (out/'summary.json').write_text(json.dumps({'status':'PASS','tasks':13,'scope':'actual workflow, mocked executables; preserves both chromosomes through case join','received':received},indent=2)+'\n')
 print('PASS: 13 non-stub production workflow tasks; shared KMC/HAP/map/surject, two left/markdup/Mutect2 chains and gather')

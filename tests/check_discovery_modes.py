@@ -34,7 +34,7 @@ p=argparse.ArgumentParser();p.add_argument('stage');p.add_argument('--config');p
 assert a.cpus=='2' and a.memory_gb=='2'
 assert len(a.inputs)==2 and all(Path(x).is_file() for x in a.inputs)
 if a.stage=='bam':
- for suffix in ['.germline.bam','.germline.bam.bai']:Path(a.id+suffix).write_text('MOCK')
+ for suffix in ['.germline.bam','.germline.bam.bai','.alignment.json','.markdup.txt']:Path(a.id+suffix).write_text('MOCK')
 else:
  assert a.sex in ['male','female']
  assert a.inputs[0].endswith(a.id+'.germline.bam')
@@ -47,7 +47,7 @@ workflow {{
  cfg=Channel.value(file('{real}/cfg.json'));resources=Channel.value([file('{real}/ref.fa')])
  tasks=Channel.of(tuple('M','male'),tuple('F','female')).map{{id,sex->tuple(id,sex,file('{real}/r1.gz'),file('{real}/r2.gz'),file('{real}/g.gbz'),file('{real}/g.dist'),file('{real}/g.min'),file('{real}/g.gam'))}}
  EVIDENCE_BAM(tasks,cfg,resources)
- calls=EVIDENCE_BAM.out.flatMap{{id,sex,bam,bai->['sv_calling','cnv','str'].collect{{branch->tuple(id,sex,branch,bam,bai)}}}}
+ calls=EVIDENCE_BAM.out.alignments.flatMap{{id,sex,bam,bai->['sv_calling','cnv','str'].collect{{branch->tuple(id,sex,branch,bam,bai)}}}}
  GERMLINE_CALL(calls,cfg,resources)
 }}
 ''')

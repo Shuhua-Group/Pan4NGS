@@ -80,6 +80,7 @@ s.write_text('#!'+sys.executable+'\\nimport sys,json\\nfrom pathlib import Path\
   env=dict(os.environ,PATH=str(p/'bin')+os.pathsep+os.environ['PATH'])
   if fail:env['FAIL_CALLER']='1'
   cmd=[str(ROOT/'bin/pan4ngs-somatic'),stage,'--config','config.json','--id','P1','--tumor','T','--normal','N' if paired else '', '--cpus','3','--memory-gb','8','--inputs','T.somatic.bam','T.somatic.bam.bai']
+  if stage=='mutect2':cmd[2:2]=['--chr','chr1']
   if paired:cmd+=['N.somatic.bam','N.somatic.bam.bai']
   return subprocess.run(cmd,cwd=p,env=env,capture_output=True,text=True,timeout=20)
  def test_mutect2_tumor_only_native_output_and_paired_rejection(self):
@@ -95,6 +96,9 @@ s.write_text('#!'+sys.executable+'\\nimport sys,json\\nfrom pathlib import Path\
       self.assertNotEqual(r.returncode,0);self.assertIn('tumor-only',r.stderr);self.assertFalse((p/'gatk.calls.jsonl').exists());continue
      self.assertEqual(r.returncode,0,r.stdout+r.stderr)
      calls=[json.loads(line) for line in (p/'gatk.calls.jsonl').read_text().splitlines()];m2=next(x for x in calls if 'Mutect2' in x)
+     for call in calls:
+      if any(step in call for step in ['Mutect2','GetPileupSummaries','FilterMutectCalls']):
+       self.assertEqual(call[call.index('-L')+1],'chr1')
      self.assertEqual('-normal' in m2,paired);self.assertEqual(m2.count('-I'),2 if paired else 1)
      self.assertEqual(any('CalculateContamination' in x for x in calls),contamination)
      provenance=json.loads((p/'P1.mutect2/provenance.json').read_text());self.assertEqual(provenance['normal'],'N' if paired else None)

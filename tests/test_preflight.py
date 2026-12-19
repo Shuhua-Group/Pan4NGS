@@ -4,7 +4,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 class Preflight(unittest.TestCase):
     def fixture(self,p):
-        config={'chromosomes':['chr1','chrX'],'reads_per_chunk':10,'kmer_length':29,'kmc_ram':64,'images':{}}
+        config={'autosomes':['chr1'],'path_prefix':'CHM13#0#','exclude_graph_sample':'GRCh38','expansion_bases':160,'chromosomes':['chr1','chrX'],'reads_per_chunk':10,'kmer_length':29,'kmc_ram':64,'images':{}}
         for key in ['ref','ref_clean','graph_gbz','graph_hapl','par_bed']:
             config[key]=str(p/key);(p/key).write_text('fixture\n')
         for key in ['ref','ref_clean']:(p/(key+'.fai')).write_text('chr1\t100\t0\t100\t101\nchrX\t100\t0\t100\t101\n')
@@ -24,6 +24,20 @@ class Preflight(unittest.TestCase):
     def test_missing_asset_is_not_ready(self):
         with tempfile.TemporaryDirectory() as folder:
             p=Path(folder);self.fixture(p);(p/'graph_hapl').unlink();r=self.run_check(p);self.assertNotEqual(r.returncode,0);self.assertEqual(json.loads((p/'out.json').read_text())['status'],'incomplete')
+    def test_inconsistent_routing_or_invalid_numeric_settings_block_lock(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder);config=self.fixture(p)
+            for key,value in [('chromosomes',['chr1','chr1','chrX']),('autosomes',['chrX']),('reads_per_chunk',0.5),('kmer_length',True),('expansion_bases',-1)]:
+                with self.subTest(key=key):
+                    (p/'config.json').write_text(json.dumps(dict(config,**{key:value})))
+                    self.assertNotEqual(self.run_check(p).returncode,0)
+                    self.assertEqual(json.loads((p/'out.json').read_text())['status'],'incomplete')
+    def test_preserve_verified_lock(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder);self.fixture(p);self.assertEqual(self.run_check(p).returncode,0)
+            old=(p/'out.json').read_bytes();(p/'graph_gbz').write_text('changed')
+            self.assertNotEqual(self.run_check(p,'--verify-lock',str(p/'out.json')).returncode,0)
+            self.assertEqual(old,(p/'out.json').read_bytes())
 class SomaticPreflight(unittest.TestCase):
     def test_somatic_inventory_excludes_germline_tools_and_tracks_optional_vcf_index(self):
         import importlib.machinery,importlib.util

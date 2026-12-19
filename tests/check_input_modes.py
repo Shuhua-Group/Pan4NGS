@@ -57,4 +57,21 @@ check('alignment_rejects_fastq','sv','bam_cram','samples.csv','resources.json','
 check('cram_requires_reference','sv','bam_cram','samples.bam_cram.csv','resources.json','CRAM input requires input_cram_ref')
 check('missing_variant',None,'fastq','samples.csv','resources.json','Required: --variant_type')
 check('invalid_variant','all','fastq','samples.csv','resources.json','Required: --variant_type')
+header='sample,sex,fastq_1,fastq_2,alignment\n'
+for name,body,message in [
+    ('empty',header,'Sample sheet is empty'),
+    ('bad_header',header.replace('sex','gender')+'S,auto,r1,r2,\n','Expected sample sheet columns'),
+    ('empty_lane',header+'S,auto,r1;;r3,r2;r4,\n','Empty FASTQ lane'),
+    ('duplicate_reads',header+'S,auto,r1,r1,\n','Repeated FASTQ input'),
+]:
+    (fixture/'bad.csv').write_text(body)
+    check(name,'sv','fastq','bad.csv','resources.json',message)
+for lane in ['L1','L2']:
+    (fixture/lane).mkdir()
+    for mate in ['R1','R2']:(fixture/lane/(mate+'.gz')).touch()
+lanes=','.join(f'{fixture}/L1/{mate}.gz;{fixture}/L2/{mate}.gz' for mate in ['R1','R2'])
+(fixture/'lanes.csv').write_text(header+f'male1,auto,{lanes},\n'+(fixture/'samples.csv').read_text().splitlines()[-1]+'\n')
+check('repeated_lane_basenames','sv','fastq','lanes.csv','resources.json')
+staged=list((output/'repeated_lane_basenames/work').glob('*/*/reads04/R2.gz'))
+assert len(staged)==1 and staged[0].resolve()==fixture/'L2/R2.gz'
 (output/'summary.json').write_text(json.dumps(results,indent=2)+'\n')

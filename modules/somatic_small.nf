@@ -18,11 +18,13 @@ process SOMATIC_MARKDUP {
     tuple val(tumor), val(chr), path(left)
     path cfg; path resources, stageAs:'resources/*'
     output:
-    tuple val(tumor), val(chr), path("${tumor}.${chr}.dedup.bam"), path("${tumor}.${chr}.dedup.bam.bai")
+    tuple val(tumor), val(chr), path("${tumor}.${chr}.dedup.bam"), path("${tumor}.${chr}.dedup.bam.bai"), emit: alignments
+    path "${tumor}.${chr}.markdup.json", emit: provenance
+    path "${tumor}.${chr}.markdup.txt", emit: metrics
     script:
     """pan4ngs-somatic-small markdup --config '${cfg}' --id '${tumor}' --chr '${chr}' --cpus ${task.cpus} --memory-gb ${task.memory.toGiga()} --inputs '${left}'"""
     stub:
-    """touch ${tumor}.${chr}.dedup.bam ${tumor}.${chr}.dedup.bam.bai"""
+    """touch ${tumor}.${chr}.dedup.bam ${tumor}.${chr}.dedup.bam.bai ${tumor}.${chr}.markdup.json ${tumor}.${chr}.markdup.txt"""
 }
 process MUTECT2_CHR {
     tag "$id:$chr"

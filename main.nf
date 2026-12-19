@@ -17,20 +17,24 @@ workflow {
     required += ['graph_hapl','kmer_length','kmc_ram','exclude_graph_sample']
     if (params.analysis_type=='germline' && params.variant_type=='snv_indel') required += ['ref_clean','par_bed','autosomes','expansion_bases']
     required.each { if (!c.containsKey(it)) error "Missing resource setting: $it" }
-    ['reads_per_chunk','kmer_length','kmc_ram'].each { if (!(c[it] instanceof Number) || c[it]<=0) error "Resource setting must be positive: $it" }
-    if (!(c.chromosomes instanceof List) || !c.chromosomes || c.chromosomes.unique(false).size()!=c.chromosomes.size()) error 'chromosomes must be a nonempty unique list'
+    ['reads_per_chunk','kmer_length','kmc_ram'].each { if (!(c[it] instanceof Integer) || c[it]<=0) error "Resource setting must be a positive integer: $it" }
+    if (!(c.chromosomes instanceof List) || !c.chromosomes || c.chromosomes.unique(false).size()!=c.chromosomes.size() || c.chromosomes.any{!(it instanceof String) || !(it ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/)} ) error 'chromosomes must be a nonempty unique list of contig names'
+    if (params.analysis_type=='germline' && params.variant_type=='snv_indel') {
+        if (!(c.autosomes instanceof List) || c.autosomes.intersect(['chrX','chrY','chrM']) || (c.chromosomes - c.autosomes - ['chrX','chrY','chrM'])) error 'Every configured non-sex chromosome except chrM must be listed in autosomes. Exclude chrX, chrY and chrM from autosomes.'
+        if (!(c.expansion_bases instanceof Integer) || c.expansion_bases<0) error 'expansion_bases must be a nonnegative integer'
+    }
     if (params.analysis_type=='germline' && params.variant_type=='snv_indel' && (!('chrX' in c.chromosomes) || !c.chromosomes.any{it in (c.autosomes+['chrM'])})) error 'SNV/Indel requires chrX and at least one configured autosome/chrM'
     params.graph_gbz=c.graph_gbz; params.graph_hapl=c.graph_hapl
     def refs=[c.ref,c.ref+'.fai',c.graph_gbz]
     refs += c.graph_hapl
-    if (params.analysis_type=='germline' && params.variant_type=='snv_indel') refs += [c.ref.replaceFirst(/\.[^.]+$/,'.dict'),c.ref_clean,c.ref_clean+'.fai',c.par_bed]
+    if (params.analysis_type=='germline' && params.variant_type=='snv_indel') refs += [c.ref.replaceFirst(/(\.[^\/.]+)?$/,'.dict'),c.ref_clean,c.ref_clean+'.fai',c.par_bed]
     if (c.input_cram_ref) refs += [c.input_cram_ref,c.input_cram_ref+'.fai']
     def imageNames=['samtools','pigz','kmc','vg'] + (params.variant_type=='sv' ? ['bcftools','pangenie'] : ['freebayes','gatk3','bedtools','abra2','deepvariant','bcftools'])
     if (params.analysis_type=='somatic') {
         if (!c.somatic_ref || c.somatic_reference_build!='CHM13v2.0') error 'Somatic resources require somatic_ref and somatic_reference_build: CHM13v2.0'
         refs += [c.somatic_ref,c.somatic_ref+'.fai']
         if (params.variant_type=='snv_indel') {
-            refs += c.somatic_ref.replaceFirst(/\.[^.]+$/,'.dict')
+            refs += c.somatic_ref.replaceFirst(/(\.[^\/.]+)?$/,'.dict')
             ['somatic_germline_resource','somatic_pon','somatic_contamination_sites'].each { key ->
                 if (c[key]) refs += [c[key],c[key]+'.tbi']
             }
@@ -55,9 +59,13 @@ workflow {
     if (c.images) refs += imageNames.findAll{c.images[it]}.collect{c.images[it]}
     resources=Channel.value(refs.unique().collect{file(it,checkIfExists:true)})
     def seen=new HashSet()
-    samples=Channel.fromPath(params.input,checkIfExists:true).splitCsv(header:true).collect().flatMap { rows ->
-        if (!rows) error 'Sample sheet is empty'
-        rows.collect { row ->
+    samples=Channel.fromPath(params.input,checkIfExists:true).splitCsv().toList().flatMap { rows ->
+        if (rows.size()<2) error 'Sample sheet is empty'
+        def header=rows[0] as List
+        if (header.sort(false)!=['alignment','fastq_1','fastq_2','sample','sex']) error 'Expected sample sheet columns: sample,sex,fastq_1,fastq_2,alignment'
+        rows.tail().collect { fields ->
+            if (fields.size()!=header.size()) error 'Expected five fields in every sample row, including empty fields'
+            def row=[header,fields as List].transpose().collectEntries()
             def id=row.sample
             if (!id || !(id ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/) || !seen.add(id)) error "Invalid or duplicate sample: $id"
             def sex=row.sex ?: 'auto'
@@ -65,9 +73,11 @@ workflow {
             def reads
             if (params.input_type=='fastq') {
                 if (!row.fastq_1 || !row.fastq_2 || row.alignment) error "FASTQ mode requires fastq_1 and fastq_2, with alignment empty: $id"
-                def r1s=row.fastq_1.split(';').collect{it.trim()}.findAll{it}
-                def r2s=row.fastq_2.split(';').collect{it.trim()}.findAll{it}
+                def r1s=row.fastq_1.split(';',-1).collect{it.trim()}
+                def r2s=row.fastq_2.split(';',-1).collect{it.trim()}
+                if ((r1s+r2s).any{ !it }) error "Empty FASTQ lane for $id"
                 if (r1s.size()!=r2s.size()) error "FASTQ mode requires equal R1/R2 lane counts: $id"
+                if ((r1s+r2s).toSet().size()!=r1s.size()+r2s.size()) error "Repeated FASTQ input for $id"
                 reads=(r1s+r2s).collect{file(it,checkIfExists:true)}
             } else {
                 if (!row.alignment || row.fastq_1 || row.fastq_2) error "BAM/CRAM mode requires alignment, with fastq_1 and fastq_2 empty: $id"
@@ -90,7 +100,7 @@ workflow {
         MAP(INDEX.out,Channel.value(cfg),resources)
         EVIDENCE_BAM(MAP.out,Channel.value(cfg),resources)
         def branches=params.variant_type=='discovery' ? ['sv_calling','cnv','str'] : [params.variant_type]
-        tasks=EVIDENCE_BAM.out.flatMap { id,sex,bam,bai -> branches.collect{ branch -> tuple(id,sex,branch,bam,bai) } }
+        tasks=EVIDENCE_BAM.out.alignments.flatMap { id,sex,bam,bai -> branches.collect{ branch -> tuple(id,sex,branch,bam,bai) } }
         GERMLINE_CALL(tasks,Channel.value(cfg),resources)
     } else if (params.variant_type=='sv') {
         deconstruct_inputs=HAP.out.map { id,sex,r1,r2,chunks,gbz -> tuple(id,sex,r1,r2,gbz) }

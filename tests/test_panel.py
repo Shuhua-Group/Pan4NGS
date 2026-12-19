@@ -13,4 +13,7 @@ class Panel(unittest.TestCase):
     def test_symbolic_unphased_and_overlapping_rejected(self):
         for rows in [ ['chr1\t1\t.\tA\t<DUP>\t.\tPASS\t.\tGT\t0|1'],['chr1\t1\t.\tA\tC\t.\tPASS\t.\tGT\t0/1'],['chr1\t1\t.\tAAA\tA\t.\tPASS\t.\tGT\t0|1','chr1\t2\t.\tA\tC\t.\tPASS\t.\tGT\t0|1'] ]:
             with self.subTest(rows=rows),self.assertRaises(ValueError):self.run_panel(rows)
+    def test_noncontiguous_contig_blocks_rejected(self):
+        with self.assertRaises(ValueError):
+            self.run_panel([f'{chrom}\t{pos}\t.\tA\tC\t.\tPASS\t.\tGT\t0|1' for chrom,pos in [('chr1',1),('chr2',2),('chr1',3)]])
 if __name__=='__main__':unittest.main()

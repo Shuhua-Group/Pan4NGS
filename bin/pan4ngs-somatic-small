@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Source-aligned tumor-only steps 160 -> 161 -> per-chromosome Mutect2 gather."""
-import argparse,importlib.machinery,importlib.util,json,math,subprocess,sys
+import gzip,argparse,importlib.machinery,importlib.util,json,math,subprocess,sys
 from pathlib import Path
 loader=importlib.machinery.SourceFileLoader('somatic_shared',str(Path(__file__).with_name('pan4ngs-somatic')))
 spec=importlib.util.spec_from_loader('somatic_shared',loader);h=importlib.util.module_from_spec(spec);loader.exec_module(h)
@@ -17,7 +17,7 @@ def main():
   bam=a.inputs[0]
   run(tool(c,'samtools',f'samtools quickcheck -v {q(bam)}'))
   out=Path(f'{s}.{chr}.left');out.mkdir()
-  count=int(h.capture(c,'samtools',f'samtools view -c {q(bam)} {q(c["path_prefix"]+chr)}'))
+  count=int(h.capture(c,'samtools',f'samtools view -c -F 4 {q(bam)} {q(c["path_prefix"]+chr)}'))
   status={'sample':s,'chromosome':chr,'input_mapped_records':count,'status':'ready' if count else 'zero_reads_skipped','graph_policy':'sample-derived CPC2 diploid graph'}
   if count:
    projected=out/'projected.bam';normalized=out/'normalized.bam';left=out/f'{s}.{chr}.left.bam'
@@ -41,7 +41,7 @@ def main():
   h.require_outputs([target,adjacent,metrics]);h.validate_bam(c,str(target),s,reference)
   Path(f'{s}.{chr}.markdup.json').write_text(json.dumps({'sample':s,'chromosome':chr,'duplicates':'GATK MarkDuplicates; marked, not removed','gatk_version':h.capture(c,'gatk4','gatk --version').strip(),'input':str(bam),'requested_cpus':t,'requested_memory_gb':a.memory_gb},indent=2)+'\n');return
  # Native per-chromosome filtered VCFs, with explicit coverage/skip accounting.
- statuses={};calls={}
+ statuses={};calls={};tumors=set()
  for name in a.inputs:
   folder=Path(name)
   if (folder/'status.json').is_file():
@@ -52,9 +52,14 @@ def main():
    meta=json.loads((folder/'provenance.json').read_text());chrom=meta.get('region')
    if chrom in calls or not chrom:raise ValueError('Duplicate/missing Mutect2 chromosome region')
    if meta.get('case')!=f'{s}.{chrom}' or meta.get('mode')!='tumor_only':raise ValueError('Mutect2 case/mode mismatch')
-   vcf=folder/f'{s}.{chrom}.filtered.vcf.gz';h.require_outputs([vcf,str(vcf)+'.tbi']);calls[chrom]=vcf
+   vcf=folder/f'{s}.{chrom}.filtered.vcf.gz';h.require_outputs([vcf,str(vcf)+'.tbi'])
+   with gzip.open(vcf,'rt') as handle:
+    columns=next((line.rstrip().split('\t') for line in handle if line.startswith('#CHROM\t')),[])
+   if not meta.get('tumor') or columns[9:]!=[meta['tumor']]:raise ValueError('Mutect2 VCF sample/provenance mismatch')
+   tumors.add(meta['tumor']);calls[chrom]=vcf
  if set(statuses)!=set(c['chromosomes']):raise ValueError('Incomplete chromosome status ledger')
  if len({v['sample'] for v in statuses.values()})!=1:raise ValueError('Mixed samples in chromosome ledger')
+ if tumors!={v['sample'] for v in statuses.values()}:raise ValueError('Tumor differs between chromosome ledger and calls')
  ready={chrom for chrom,info in statuses.items() if info['status']=='ready'}
  if not ready or set(calls)!=ready:raise ValueError('Missing or unexpected chromosome Mutect2 calls')
  out=Path(s+'.somatic');out.mkdir();target=out/f'{s}.somatic.filtered.vcf.gz'

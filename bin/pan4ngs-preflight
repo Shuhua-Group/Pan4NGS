@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Validate configured assets and record/verify a SHA256 resource snapshot."""
-import argparse,hashlib,json,subprocess,sys
+import argparse,hashlib,json,math,re,sys
 from pathlib import Path
 
 def digest(path):
@@ -8,6 +8,14 @@ def digest(path):
     with path.open('rb') as stream:
         for block in iter(lambda:stream.read(8*1024*1024),b''):h.update(block)
     return h.hexdigest()
+
+def read_fai(path):
+    contigs={}
+    for line in Path(path).read_text().splitlines():
+        name,length=line.split('\t')[:2]
+        if not name or name in contigs or int(length)<=0:raise ValueError('Invalid or duplicate FAI contig')
+        contigs[name]=int(length)
+    return contigs
 
 def inventory(config,branch,analysis="germline"):
     keys=['ref','graph_gbz','graph_hapl']
@@ -44,6 +52,23 @@ def inventory(config,branch,analysis="germline"):
 
 def check(config,branch,analysis="germline"):
     errors=[];assets=[]
+    for key in ['path_prefix','exclude_graph_sample']:
+        if not isinstance(config.get(key),str):errors.append(f'Missing or invalid setting: {key}')
+    chroms=config.get('chromosomes')
+    if not isinstance(chroms,list) or not chroms or any(not isinstance(ch,str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*',ch) for ch in chroms) or len(set(chroms))!=len(chroms):
+        errors.append('chromosomes must be a nonempty unique list of contig names')
+        config=dict(config,chromosomes=[])
+    if analysis=='germline' and branch=='snv_indel':
+        autos=config.get('autosomes')
+        if not isinstance(autos,list) or not all(isinstance(ch,str) for ch in autos) or set(autos)&{'chrM','chrX','chrY'} or set(config['chromosomes'])-set(autos)-{'chrM','chrX','chrY'}:
+            errors.append('autosomes must cover all configured autosomal contigs and exclude chrX, chrY and chrM')
+        elif 'chrX' not in config['chromosomes'] or not set(config['chromosomes']).intersection(autos+['chrM']):
+            errors.append('SNV/Indel requires chrX and at least one configured autosome/chrM')
+        if type(config.get('expansion_bases')) is not int or config['expansion_bases']<0:errors.append('expansion_bases must be a nonnegative integer')
+    if analysis=='somatic' and branch=='snv_indel':
+        af=config.get('somatic_af_not_in_resource',1e-6)
+        if type(af) not in (float,int) or not math.isfinite(af) or not 0<af<1:errors.append('somatic_af_not_in_resource must lie between 0 and 1')
+
     for role,value in inventory(config,branch,analysis).items():
         if not value:errors.append(f'Missing configured path: {role}');continue
         p=Path(value)
@@ -59,33 +84,39 @@ def check(config,branch,analysis="germline"):
             mod.validate_config(config,branch)
         except (OSError,ValueError,TypeError,KeyError) as e:errors.append('Discovery resource validation: '+str(e))
     if analysis=='somatic' and config.get('somatic_reference_build')!='CHM13v2.0':errors.append('somatic_reference_build must be CHM13v2.0')
-    fai=config.get('somatic_ref' if analysis=='somatic' else 'ref','')+'.fai'
+    fai=(config.get('somatic_ref' if analysis=='somatic' else 'ref') or '')+'.fai'
     if Path(fai).is_file():
         try:
-            contigs={line.split('\t')[0]:int(line.split('\t')[1]) for line in Path(fai).read_text().splitlines()}
+            contigs=read_fai(fai)
             if not contigs:errors.append('Reference FAI is empty')
             for chrom in config.get('chromosomes',[]):
                 if chrom not in contigs:errors.append(f'Configured chromosome absent from reference FAI: {chrom}')
             if analysis=='germline' and branch=='snv_indel':
-                clean=config.get('ref_clean','')+'.fai'
+                clean=(config.get('ref_clean') or '')+'.fai'
                 if Path(clean).is_file():
-                    clean_contigs={line.split('\t')[0]:int(line.split('\t')[1]) for line in Path(clean).read_text().splitlines()}
+                    clean_contigs=read_fai(clean)
                     if any(clean_contigs.get(c)!=contigs.get(c) for c in config.get('chromosomes',[])):errors.append('ref and ref_clean FAI names/lengths differ')
-                bed=config.get('par_bed','')
+                bed=config.get('par_bed') or ''
                 if Path(bed).is_file():
+                    intervals=0
                     for n,line in enumerate(Path(bed).read_text().splitlines(),1):
                         if not line.strip() or line.startswith('#'):continue
                         f=line.split();valid=len(f)>=3 and f[0] in contigs and 0<=int(f[1])<int(f[2])<=contigs[f[0]]
                         if not valid:errors.append(f'Invalid PAR interval at line {n}')
+                        else:intervals+=1
+                    if not intervals:errors.append('No valid PAR intervals')
         except (ValueError,IndexError):errors.append('Malformed FAI or PAR BED')
     for key in ['reads_per_chunk','kmer_length','kmc_ram']:
-        if not isinstance(config.get(key),(int,float)) or config[key]<=0:errors.append(f'{key} must be positive')
+        if type(config.get(key)) is not int or config[key]<=0:errors.append(f'{key} must be a positive integer')
     return assets,errors
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--resources',required=True);p.add_argument('--analysis-type',choices=['germline','somatic'],default='germline');p.add_argument('--variant-type',choices=['snv_indel','sv','sv_calling','cnv','str','discovery'],required=True);p.add_argument('--output',required=True);p.add_argument('--verify-lock',help='Compare against a previously recorded resource lock');a=p.parse_args()
     try:config=json.loads(Path(a.resources).read_text())
     except (OSError,ValueError) as e:p.exit(2,f'Resource JSON error: {e}\n')
+    protected=[a.resources,a.verify_lock,*inventory(config,a.variant_type,a.analysis_type).values()]
+    if any(path and Path(path).resolve()==Path(a.output).resolve() for path in protected):
+        p.exit(2,'Use a separate output path to preserve the input configuration, assets and original lock.\n')
     assets,errors=check(config,a.variant_type,a.analysis_type)
     if a.verify_lock:
         approved=json.loads(Path(a.verify_lock).read_text())

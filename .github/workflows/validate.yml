@@ -27,7 +27,9 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Sex-chromosome command interpolation (non-stub)
         run: python tests/check_dv_sex.py --nextflow nextflow --output "$RUNNER_TEMP/pan4ngs-dv-sex-tests"
-      - name: Four input/workflow combinations and validation failures
+      - name: Germline Nextflow commands with mock stages
+        run: python tests/check_germline_commands.py --nextflow nextflow --output "$RUNNER_TEMP/pan4ngs-germline-commands"
+      - name: Germline input selection and validation failures
         run: python tests/check_input_modes.py --nextflow nextflow --output "$RUNNER_TEMP/pan4ngs-stub-tests"
       - name: Somatic input designs, routing, and rejection tests
         run: python tests/check_somatic_modes.py --nextflow nextflow --output "$RUNNER_TEMP/pan4ngs-somatic-tests"
@@ -42,6 +44,7 @@ jobs:
         with:
           name: nextflow-stub-evidence
           path: |
+            ${{ runner.temp }}/pan4ngs-germline-commands
             ${{ runner.temp }}/pan4ngs-stub-tests
             ${{ runner.temp }}/pan4ngs-somatic-tests
             ${{ runner.temp }}/pan4ngs-somatic-commands

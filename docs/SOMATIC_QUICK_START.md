@@ -13,7 +13,7 @@ This extension has engineering tests, including actual HTSlib BAM operations. Re
 Use Linux, Nextflow ≥24.10, Java ≥17, Python ≥3.9, Bash, gzip, GNU `split` and `pigz`. The `local` and `slurm` profiles are supported.
 
 ```bash
-chmod +x bin/pan4ngs-stage bin/pan4ngs-somatic bin/pan4ngs-preflight
+chmod +x bin/pan4ngs-*
 cp examples/resources.somatic.json resources.json
 ```
 
@@ -53,7 +53,7 @@ bin/pan4ngs-preflight --analysis-type somatic --variant-type snv_indel \
   --resources resources.json --output resources.somatic.lock.json
 ```
 
-Use `--variant-type sv` for the Manta resource lock. File checks do not establish biological accuracy.
+For Manta, use `--variant-type sv` and a different output lock. Run preflight separately before Nextflow. Repeat the command with `--verify-lock` and a new output path to check the hashes against a saved lock.
 
 ## 2. List tumor samples
 
@@ -66,14 +66,14 @@ cp examples/pairs.tumor_only.csv pairs.csv
 
 ```csv
 sample,sex,fastq_1,fastq_2,alignment
-CASE02,auto,/data/CASE02.R1.fastq.gz,/data/CASE02.R2.fastq.gz,
+CASE02_T,auto,/data/CASE02_T.R1.fastq.gz,/data/CASE02_T.R2.fastq.gz,
 ```
 
 `pairs.csv` retains the existing case-sheet format; **leave `normal` empty**:
 
 ```csv
 pair,tumor,normal
-CASE02,CASE02,
+CASE02,CASE02_T,
 ```
 
 Each sample must appear in exactly one tumor role, with unique sample/case IDs. Multi-lane FASTQs use equal, ordered semicolon-separated R1/R2 path lists. All lanes are treated as one merged library; library-aware and UMI workflows are not implemented. The `sex` column is retained for sample-sheet compatibility but does not impose germline ploidy on somatic calling.
@@ -93,18 +93,29 @@ nextflow run main.nf \
   -profile slurm -resume
 ```
 
-For **tumor-only SV candidates**, change `--variant_type` to `sv` and use distinct output/work directories. For BAM/CRAM use `--input_type bam_cram`. For one Linux server use `-profile local`. Requests are per task. Retain work storage for `-resume` and the published FASTQ/chunk symlinks.
+For **tumor-only SV candidates**, run Manta separately.
+
+```bash
+nextflow run main.nf \
+  --analysis_type somatic --variant_type sv \
+  --input_type fastq --input samples.csv --pairs pairs.csv \
+  --resources resources.json \
+  --outdir results/tumor_only_sv -work-dir work/tumor_only_sv \
+  -profile slurm -resume
+```
+
+For BAM/CRAM use `--input_type bam_cram`. For one Linux server use `-profile local`. Requests are per task. Retain work storage for `-resume` and the published FASTQ/chunk symlinks.
 
 Mutect2 uses allocated PairHMM threads and a Java heap of 75% of task memory. Manta runs locally inside its assigned Nextflow/Slurm task, without nested scheduler submission. Not every subcommand uses all allocated CPUs.
 
 ## 4. Read the outputs
 
-All branches count each sample's read k-mers and sample its CPC2 haplotypes before Giraffe mapping. For somatic SNV/Indel, **the same SURJECT process used by germline SNV/Indel** produces the coordinate-sorted graph-projected BAM. The caller path then follows:
+Both tumor-only branches use read k-mers to sample CPC2 haplotypes before Giraffe mapping. For somatic SNV/Indel, **the same SURJECT process used by germline SNV/Indel** produces the coordinate-sorted graph-projected BAM. The following steps prepare and filter the calls.
 
 1. Extract each configured chromosome, normalize coordinate names to CHM13, and left-align with `bamleftalign`.
 2. Run **GATK MarkDuplicates**, retaining duplicate-marked reads (`REMOVE_DUPLICATES=false`) and an adjacent BAM index.
-3. Run tumor-only Mutect2 **per chromosome**, followed by the orientation model, optional contamination estimation and FilterMutectCalls. It does **not** use the ABRA2 output from germline realignment.
-4. Validate the chromosome ledger, concatenate native filtered callsets, and also generate a final selected callset retaining `PASS`/`.` records while retaining native INFO/FORMAT fields. Both callsets are indexed.
+3. Run tumor-only Mutect2 **per chromosome**. Learn orientation priors and run FilterMutectCalls for that chromosome. When sites are supplied, estimate contamination separately for each chromosome before filtering. These estimates may be unstable when few informative sites are available. ABRA2 is specific to the germline DeepVariant workflow.
+4. Check each chromosome against the case ID, tumor sample and VCF header. Concatenate the filtered VCFs and select records marked `PASS` or `.` (unfiltered) for a second VCF. Preserve the native INFO and FORMAT fields. Both callsets are indexed.
 
 No mapped reads on a chromosome produce an explicit `zero_reads_skipped` status, rather than an invented negative result. All configured chromosomes must have a status; every `ready` chromosome must have a caller output. A sample with no callable chromosomes fails. Read-based skips are not a claim of complete genome coverage.
 
@@ -118,7 +129,7 @@ For **Manta SV**, the same personal graph and Giraffe GAM feed an SV-aware surje
 | Chromosome ledger | `somatic/snv_indel/<case>.somatic/chromosome_status.json` | Called and zero-read chromosomes |
 | Manta | `somatic/sv/<case>.manta/results/variants/tumorSV.vcf.gz` and `.tbi` | Native **unscored tumor-only SV candidates**, not a confirmed somatic callset |
 
-Chromosome left-alignment and GATK duplicate-marking outputs publish under `somatic/preparation/`; Manta's evidence BAM/metrics are under `somatic/alignments/<sample>/`. Execution reports are in `pipeline_info/`. A case sheet with a matched normal remains unsupported and is rejected before any preparation task.
+Chromosome left-alignment outputs, duplicate-marked BAMs, GATK metrics and provenance files appear under `somatic/preparation/`; Manta's evidence BAM, index, metrics and provenance are under `somatic/alignments/<sample>/`. Execution reports are in `pipeline_info/`. A case sheet with a matched normal remains unsupported and is rejected before any preparation task.
 
 Without a matched normal and suitable CHM13 population/PoN resources, germline variants and artifacts are harder to distinguish. Sample-derived diploid graph sampling may affect aneuploid or low-VAF tumor alleles; the shared preparation requires independent biological validation. Projection, left alignment and caller-specific evidence effects need independent evaluation. Purity, ploidy, absolute copy number and repeat mosaicism are not inferred.
 

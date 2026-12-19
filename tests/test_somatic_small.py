@@ -65,7 +65,7 @@ getattr(pysam.bcftools,sys.argv[1])(*sys.argv[2:],catch_stdout=False)
   for chrom in ['chr1','chr2','chrY']:
    f=p/('S.'+chrom+'.left');f.mkdir();(f/'status.json').write_text(json.dumps({'sample':'S','chromosome':chrom,'status':'zero_reads_skipped' if chrom=='chrY' else 'ready'}));dirs.append(f.name)
    if chrom=='chrY':continue
-   f=p/('CASE.'+chrom+'.mutect2');f.mkdir();(f/'provenance.json').write_text(json.dumps({'case':'CASE.'+chrom,'region':chrom,'mode':'tumor_only'}));dirs.append(f.name)
+   f=p/('CASE.'+chrom+'.mutect2');f.mkdir();(f/'provenance.json').write_text(json.dumps({'case':'CASE.'+chrom,'tumor':'S','region':chrom,'mode':'tumor_only'}));dirs.append(f.name)
    v=f/('CASE.'+chrom+'.filtered.vcf')
    v.write_text('##fileformat=VCFv4.2\n'+''.join('##contig=<ID='+c+',length=1000>\n' for c in ['chr1','chr2','chrY'])+'##FILTER=<ID=artifact,Description="fixture">\n##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS\n'+chrom+'\t101\t.\tA\tC\t.\tPASS\t.\tGT\t0/1\n'+chrom+'\t105\t.\tA\tG\t.\tartifact\t.\tGT\t0/1\n')
    pysam.tabix_compress(str(v),str(v)+'.gz',force=True);pysam.tabix_index(str(v)+'.gz',preset='vcf',force=True);v.unlink()
@@ -76,6 +76,14 @@ getattr(pysam.bcftools,sys.argv[1])(*sys.argv[2:],catch_stdout=False)
    all_records=list(pysam.VariantFile(str(p/'CASE.somatic/CASE.somatic.filtered.vcf.gz')));final=list(pysam.VariantFile(str(p/'CASE.somatic/CASE.somatic.final.vcf.gz')))
    self.assertEqual(len(all_records),4);self.assertEqual(len(final),2);self.assertTrue(all(tuple(r.samples['S']['GT'])==(0,1) for r in final))
    ledger=json.loads((p/'CASE.somatic/chromosome_status.json').read_text());self.assertEqual(ledger['zero_read_chromosomes'],['chrY'])
+ def test_gather_rejects_cross_sample_calls(self):
+  for source in ['ledger','provenance']:
+   with self.subTest(source=source),tempfile.TemporaryDirectory() as d:
+    p=Path(d);self.fixture(p);dirs=self.calls(p)
+    for f in (p.glob('*.left/status.json') if source=='ledger' else p.glob('*.mutect2/provenance.json')):
+     meta=json.loads(f.read_text());meta['sample' if source=='ledger' else 'tumor']='other';f.write_text(json.dumps(meta))
+    r=self.run_stage(p,'gather',dirs)
+    self.assertNotEqual(r.returncode,0);self.assertFalse((p/'CASE.somatic').exists())
  def test_gather_missing_call_duplicate_status_and_markdup_failure_fail(self):
   for failure in ['missing_call','duplicate_status']:
    with self.subTest(failure=failure),tempfile.TemporaryDirectory() as d:

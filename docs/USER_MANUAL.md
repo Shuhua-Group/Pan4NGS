@@ -1,11 +1,10 @@
 # Pan4NGS user guide
 
-
-Pan4NGS is a Nextflow DSL2 pipeline built on the CHM13v2-anchored CPC2 pangenome for germline and tumor-only somatic variant analysis. It uses read k-mers to sample CPC2 haplotypes and build a sample-specific graph from paired-end FASTQ or GRCh38-aligned BAM/CRAM read sources, supporting germline SNV/Indel calling, graph-panel SV/CNV genotyping, alignment-based SV/CNV discovery and catalog-based STR genotyping, as well as tumor-only SNV/Indel calling and SV candidate discovery, with results reported in CHM13v2 coordinates.
+Pan4NGS is a Nextflow DSL2 framework for pangenome-guided analysis of germline and somatic variants in human short-read whole-genome sequencing data. For each newly sequenced or archived sample, Pan4NGS uses read k-mers to select haplotypes from the near-telomere-to-telomere CPC2 pangenome and builds a personalized graph anchored to CHM13v2.
 
 **Version:** 0.4.0-dev development snapshot · **Platform:** Linux
 
-This guide covers all analysis routes; steps 1–5 provide the detailed DeepVariant/PanGenie quick start. For your first run, choose one analysis and one sample. You will create two files: `resources.json` (reference and software paths) and `samples.csv` (your reads).
+Choose a route below. Steps 1–5 walk through DeepVariant or PanGenie with one sample. For other routes, use the linked guide and its configuration template. All routes take paired reads from gzipped FASTQ or BAM/CRAM files.
 
 ## Choose your analysis
 
@@ -28,7 +27,7 @@ For the DeepVariant/PanGenie quick start, you need:
 
 - A Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17, Python ≥3.9, Bash, gzip, GNU `split` and `pigz`.
 - Singularity or Apptainer, with the tool images listed in [the resource template](../examples/resources.json).
-- A matching **CHM13v2 resource set**: reference FASTA, cleaned reference FASTA, pangenome GBZ, haplotype index and PAR BED.
+- A CHM13v2 reference FASTA, CPC2 GBZ and matching haplotype index. DeepVariant also needs a sequence dictionary, a cleaned reference FASTA and a PAR BED file.
 - Paired-end FASTQ files, or GRCh38-aligned BAM/CRAM files from which paired reads can be extracted.
 
 Download the CHM13v2-based CPC2 graph from [CPC Phase II](https://pog.fudan.edu.cn/cpc/#/phaseii). Use a matching GBZ and haplotype index from the same resource set. Reference files, container images and sequencing reads are supplied separately; replace all example paths with paths to your actual files. See the [resource preparation guide](../resources/README.md) for the required files and checksum checks.
@@ -75,13 +74,13 @@ Open `resources.json` in a text editor. Replace every `/absolute/...` placeholde
 
 | Setting | What to provide |
 |---|---|
-| `ref` | CHM13v2 FASTA, plus matching `.fai` and `.dict` files. For `chm13v2.0.fa`, provide `chm13v2.0.fa.fai` and `chm13v2.0.dict`. |
-| `ref_clean` | Cleaned CHM13v2 FASTA with the same coordinates, plus its `.fai`. |
+| `ref` | Uncompressed CHM13v2 FASTA with a matching `.fai`. DeepVariant also requires a `.dict`. For `chm13v2.0.fa`, provide `chm13v2.0.fa.fai` and `chm13v2.0.dict`. |
+| `ref_clean` | DeepVariant only. Use the same contig identifiers, sequences and coordinates as `ref`, with an adjacent `.fai`. The same FASTA can serve both roles. |
 | `graph_gbz`, `graph_hapl` | GBZ and haplotype index from the same graph resource set. |
-| `par_bed` | PAR intervals in CHM13v2 coordinates. |
+| `par_bed` | DeepVariant only. Supply PAR intervals in CHM13v2 coordinates. |
 | `input_cram_ref` | For CRAM: the exact GRCh38 FASTA used to encode the file, plus its `.fai`. For FASTQ/BAM-only runs: `null`. |
 | `runtime` | `singularity` or `apptainer`. |
-| `images` | Existing SIF image paths for every tool listed in the template. |
+| `images` | Local SIF files for the tools used by your route. Omitted image entries use executables on the compute node. DeepVariant and GATK3 require the paths specified below. |
 | `bind` | Comma-separated directories containing your references, graph and reads, for example `/data/reference,/data/graph,/data/reads`. |
 
 For your first run, keep the other settings from the template **if they match your resource set**. In particular, `path_prefix` must match the graph's reference paths (the supplied example uses `CHM13#0#`), and chromosome names must match the FASTA and graph. Ask the resource provider to confirm these settings if you are unsure.
@@ -103,9 +102,17 @@ python3 bin/pan4ngs-preflight --resources resources.json \
   --variant-type snv_indel --output resources.lock.json
 ```
 
-This checks file identities and reference/PAR intervals; it does not certify graph compatibility or biological accuracy.
+Preflight records file hashes and checks reference names, lengths and PAR bounds where applicable. Nextflow checks inputs at launch but does not repeat the checksum scan. Archive a separate lock for each analysis and variant type. To verify a previous DeepVariant run, use a new output file.
 
-**Coordinate rule:** Pan4NGS generates CHM13v2-coordinate results. GRCh38 BAM/CRAM inputs supply reads that are extracted and remapped to the graph.
+```bash
+python3 bin/pan4ngs-preflight --resources resources.json \
+  --variant-type snv_indel --verify-lock resources.lock.json \
+  --output resources.rechecked.json
+```
+
+Confirm graph, haplotype index and reference compatibility with the resource provider. A successful preflight cannot establish sequence identity across different resources or caller accuracy.
+
+**Coordinate rule:** Pan4NGS generates CHM13v2-coordinate results. BAM/CRAM files supply paired reads. The workflow extracts reads and discards singletons. Alignment-based callers remap the reads. PanGenie uses the paired reads directly. No existing variant calls are lifted over.
 
 ## 3. List your sample and read files
 
@@ -118,7 +125,7 @@ sample,sex,fastq_1,fastq_2,alignment
 HG002,auto,/data/reads/HG002.R1.fastq.gz,/data/reads/HG002.R2.fastq.gz,
 ```
 
-Keep the final comma: the `alignment` column is empty. For multiple lanes, list R1 files and matching R2 files in the same order, separated by semicolons:
+Keep the final comma to leave `alignment` empty. Supply each gzipped FASTQ once per sample. Check mate counts and read order before starting. For multiple lanes, list R1 files and matching R2 files in the same order, separated by semicolons:
 
 ```csv
 sample,sex,fastq_1,fastq_2,alignment
@@ -134,7 +141,7 @@ HG002,auto,,,/data/alignments/HG002.GRCh38.bam
 
 For CRAM, replace the BAM path with your `.cram` path and configure `input_cram_ref` in step 2. BAM and CRAM can be listed together in one run.
 
-Keep the header exactly as shown. Use unique sample names containing letters, numbers, underscores, hyphens or periods, starting with a letter or number. Use `sex=auto` for read-based routing, or `male` / `female` for an explicit override. The workflow records both inferred and selected labels in `<sample>.sex.json`. If automatic inference is unresolved, review the counts and supply an explicit label; the run stops instead of assuming female. Use a separate run for FASTQ inputs and BAM/CRAM inputs.
+Keep the header exactly as shown. Use unique sample names containing letters, numbers, underscores, hyphens or periods, starting with a letter or number. Use `sex=auto` for read-based routing, or `male` / `female` for an explicit override. DeepVariant and ExpansionHunter record inferred and selected labels in `<sample>.sex.json`. PanGenie, Manta, CNVnator and Mutect2 do not use this label for genotype routing. If automatic inference is unresolved, review the counts and supply an explicit label; the run stops instead of assuming female. Use a separate run for FASTQ inputs and BAM/CRAM inputs.
 
 ## 4. Choose a workflow and run it
 
@@ -245,7 +252,7 @@ Put the absolute paths to these two files into the FASTQ sample sheet in step 3.
 
 ![Pan4NGS workflow](images/pan4ngs-workflow.svg)
 
-The diagram groups shared preparation above three analysis towers: SV/CNV/STR (green), germline SNV/Indel (blue), and tumor-only somatic (purple). These are selectable routes, not a command that launches every caller together.
+Each run follows one selected route. The `discovery` option runs Manta, CNVnator and ExpansionHunter in parallel after preparing their shared evidence BAM.
 
 All routes share read preparation, k-mer counting and graph sampling:
 
@@ -253,7 +260,7 @@ All routes share read preparation, k-mer counting and graph sampling:
 2. **Count read k-mers.** KMC counts k-mers from each sample's combined paired-end reads and exports KFF; the default k-mer length is 29.
 3. **Sample CPC2 haplotypes.** `vg haplotypes --include-reference --diploid-sampling` uses the KFF, CPC2 GBZ and matching haplotype index to produce a sample-specific GBZ. This personalizes CPC2 rather than assembling a new graph from reads.
 
-**PanGenie** derives a variant panel from the personal GBZ and genotypes the combined paired reads directly. It does not run Giraffe or require a projected BAM.
+**PanGenie** skips read alignment. `vg deconstruct -L 0.75` produces the graph VCF. The workflow renames reference contigs, selects configured chromosomes, removes sites with more than 20% missing genotypes and excludes the configured graph sample. It removes sites with no remaining alternate allele and trims unused alleles. Check the resulting panel and `<sample>.panel.json` before comparing genotypes across samples. The panel VCF determines whether a locus was tested. A missing panel allele must not be coded as homozygous reference. PanGenie-index builds the index from the panel and `ref`. PanGenie genotypes the combined reads from both mates.
 
 **All alignment-based routes** build distance/minimizer indices, map read chunks with Giraffe, combine the GAMs, and project alignments into CHM13v2 coordinates. Preparation then depends on the caller:
 
@@ -264,7 +271,7 @@ All routes share read preparation, k-mer counting and graph sampling:
 | Tumor-only SNV/Indel | Shared SNV surjection, chromosome splitting and left alignment, then GATK MarkDuplicates | Per-chromosome Mutect2, orientation model and filtering; combined filtered and final selected VCFs |
 | Tumor-only SV | Supplementary/SA-aware projection, mate repair, sorting and duplicate marking | Manta unscored tumor-only SV candidates |
 
-Somatic Mutect2 does not use ABRA2. The SV evidence paths do not use left alignment or ABRA2. The common projection box represents a shared operation with caller-specific settings, rather than a byte-identical BAM for every caller. CNVnator uses primary, nonduplicate autosomal depth reads; ExpansionHunter evaluates supplied catalog loci. See the branch guides for resources, commands, result paths and interpretation.
+The germline DeepVariant route skips duplicate marking. GATK3 RealignerTargetCreator identifies intervals, BEDTools extends them by `expansion_bases` and ABRA2 realigns the reads. For both small-variant routes, the sample identifier supplies the read-group ID. Record the original sequencing platform separately. Somatic Mutect2 does not use ABRA2. The SV evidence paths do not use left alignment or ABRA2. CNVnator uses primary, nonduplicate autosomal depth reads; ExpansionHunter evaluates supplied catalog loci. See the branch guides for resources, commands, result paths and interpretation.
 
 <details>
 <summary>CPU, memory and resource defaults</summary>
@@ -280,7 +287,7 @@ Other template defaults include 20,000,000 read pairs per chunk, k-mer length 29
 <details>
 <summary>Sex-chromosome processing</summary>
 
-The germline DeepVariant branch derives a routing label from mapped chrX/chrY read counts. With both counts positive, it rounds chrY/chrX to three decimal places and labels the sample `male` if the rounded value exceeds 0.02; otherwise the label is `female`. If chrX has no mapped reads or either chromosome count is unavailable, automatic routing is unresolved and fails; an explicit sample-sheet override is recorded.
+The germline DeepVariant branch derives a routing label from mapped chrX/chrY read counts. With a positive chrX count and a recorded chrY count (including zero), it rounds chrY/chrX to three decimal places and labels the sample `male` if the rounded value exceeds 0.02; otherwise the label is `female`. If chrX has no mapped reads or either chromosome count is unavailable, automatic routing is unresolved and fails; an explicit sample-sheet override is recorded.
 
 The male route calls chrX and chrY with DeepVariant haploid-contig and CHM13v2 PAR settings. Final concatenation preserves DeepVariant GT and likelihood fields, including PAR calls; it does not rewrite genotype strings. The female route calls diploid chrX and omits chrY. All expected chromosome VCFs must be present and nonempty; a missing or zero-read expected chromosome stops the run. The final completeness JSON records the configured expected and observed set.
 
@@ -297,9 +304,9 @@ Paths below are relative to `--outdir`.
 |---|---|
 | `110.fastq_prep/<sample>/` or `111.cram_prep/<sample>/` | Combined FASTQs and chunks (symlinks to work storage) |
 | `120.kmc/` | K-mer KFF files |
-| `130.haplotype/` | Personalized GBZ, distance and minimizer indices |
+| `130.haplotype/` | Personalized GBZ for all routes. Only alignment-based routes build distance and minimizer indices |
 | `140.giraffe/` | Merged GAM alignments |
-| `150.surject/` | Sorted surjected BAM and index |
+| `150.surject/` | Sorted projected BAM and index for DeepVariant or Mutect2 |
 | `155.sex_detect/` | Selected sex-routing labels and count/override JSON |
 | `170.abra2/` | Realigned chromosome BAMs |
 | `180.dv_autosomes/` | Autosomal and chrM VCF/gVCF files |
@@ -307,6 +314,11 @@ Paths below are relative to `--outdir`.
 | `182.dv_post_process/` | Final SNV/Indel VCF, index and completeness JSON |
 | `200.vg_genotype/` | Graph VCF, PanGenie input panel and panel sample/allele QC JSON |
 | `210.pangenie/` | Native PanGenie VCF |
+| `germline/alignments/<sample>/` | Evidence BAM, index, duplicate metrics and projection provenance |
+| `germline/sv_calling/`, `germline/cnv/`, `germline/str/` | Native outputs and provenance by caller |
+| `somatic/preparation/` | Chromosome-level left alignments, duplicate-marked BAMs and metrics |
+| `somatic/snv_indel/` | Chromosome results, combined VCFs and chromosome status |
+| `somatic/alignments/<sample>/`, `somatic/sv/` | Manta evidence BAM, duplicate metrics, provenance and tumor-only candidate output |
 
 </details>
 

@@ -2,7 +2,7 @@ process PREP {
     tag "$id"
     publishDir { "${params.outdir}/${params.input_type == 'fastq' ? '110.fastq_prep' : '111.cram_prep'}/${id}" }, mode:'symlink'
     input:
-    tuple val(id), val(sex), path(reads, stageAs: 'reads/*')
+    tuple val(id), val(sex), path(reads, stageAs: 'reads??/*')
     path cfg; path resources, stageAs: 'resources/*'
     output:
     tuple val(id), val(sex), path("${id}.combined_R1.fastq.gz"), path("${id}.combined_R2.fastq.gz"), path('chunks')

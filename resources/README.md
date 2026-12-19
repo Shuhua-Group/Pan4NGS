@@ -30,7 +30,7 @@ To prepare a run with resources you already have:
    source commit. Before repeating a run, use the same command with
    `--verify-lock resources.lock.json --output resources.rechecked.json`.
 
-The initial scan reads entire assets to calculate hashes. A `ready` lock means
+Run preflight separately. The initial scan reads entire assets to calculate hashes. Nextflow checks configured paths at launch and does not automatically recheck a saved lock. A `ready` lock means
 those file and interval checks passed; it is not a claim that graph/haplotype
 indices, container commands or biological outputs have been validated.
 

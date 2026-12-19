@@ -6,24 +6,25 @@ This is a development snapshot. It has no new biological-validation or real-call
 
 ## Completed checks
 
-- **44 Python unit/semantic tests passed**, including actual HTSlib BAM sorting, mate repair, duplicate marking and indexing; supplementary reads and SA coordinate tags were retained. Real HTSlib/bcftools VCF regression tests preserved PAR, multiallelic, phased and FORMAT values.
-- **12 tumor-only Nextflow integration cases passed**: four FASTQ/BAM-CRAM × SNV-Indel/SV runs; four matched-normal assignments rejected before preparation; and four invalid case sheets rejected before task submission. Stub traces confirm sample-specific KMC/haplotype sampling in both somatic branches and the left-alignment → GATK MarkDuplicates → per-chromosome Mutect2 route.
-- **Six non-stub Nextflow process invocations passed with mock executables**, checking BAM/caller input staging, tumor-only arguments, and CPU/memory interpolation. The mock executables do not call variants.
-- **11 germline Nextflow regression cases passed**: four workflow/input combinations and seven expected validation failures, using stub tasks.
-- Caller-wrapper tests checked Mutect2 versus Manta arguments, optional contamination resources, native-output preservation and failure propagation using mock callers.
-- Local environment: macOS arm64, Nextflow 24.10.6, Java 17.0.21.1+2, Python 3.10, pysam 0.23.3. CI configuration includes the new tests; this local work does not assert a successful remote CI run.
+These checks used Nextflow 24.10.6, Java 17, Python 3.10 and pysam 0.23.3 on macOS. The Python suite passed 50 tests. These include HTSlib-based checks on synthetic BAM and VCF files covering mate repair, duplicate marking, coordinate names, supplementary alignments, phasing and FORMAT fields.
 
-- **Eight germline discovery routing cases passed**: FASTQ/BAM-CRAM × Manta/CNVnator/ExpansionHunter/all three, using stub tasks.
-- **Eight non-stub discovery process invocations passed with mock executables**: two evidence BAM tasks plus six caller tasks; verifies input-sex interpolation, staged inputs and CPU/memory arguments.
-- Discovery tests used actual HTSlib BAMs for BAM-adapter execution, primary depth-read selection and header/sample validation; mock callers checked native-output preservation, Manta germline arguments, CNV GC/bin configuration, zero-call handling, STR inference/overrides, reference/catalog checksums, invalid bounds and failure propagation. These are not real caller runs.
+| Nextflow routing tests | Successful routes | Rejected before a task ran |
+|---|---:|---:|
+| DeepVariant and PanGenie | 5 | 11 |
+| Germline SV, CNV and STR workflows | 8 | 0 |
+| Tumor-only Mutect2 and Manta | 4 | 11 |
 
-- **13 non-stub production somatic-subworkflow tasks passed with mock executables**, covering shared KMC/HAP/index/map/surject, two independent left-align/MarkDuplicates/Mutect2 chromosome chains and gather. Real HTSlib tests cover coordinate/sample preservation, zero-read accounting, adjacent index naming, native filtered versus final selection and rejection of missing/duplicate chromosome outputs. Left-alignment and GATK caller algorithms are mocked, not biologically validated.
+The 39 routing cases used stub tasks. They covered FASTQ and BAM/CRAM input selection, repeated lane basenames, empty or malformed input sheets and unsupported matched-normal designs.
+
+Separate Nextflow tests executed the command templates with mock executables. Two germline runs started at `main.nf` and checked read order, singleton chromosome groups and the alignment-free PanGenie route. Other tests checked male and female DeepVariant commands, evidence BAM inputs, caller arguments, chromosome-specific Mutect2 processing, duplicate metrics and gathering. The mock executables cannot establish caller accuracy or compatibility with production images.
 
 ## Reproduce engineering tests
 
 ```bash
 python3 -m pip install -r requirements-test.txt
 python3 -m unittest discover -s tests -v
+python3 tests/check_dv_sex.py --nextflow nextflow --output /tmp/pan4ngs-dv-sex-tests
+python3 tests/check_germline_commands.py --nextflow nextflow --output /tmp/pan4ngs-germline-commands
 python3 tests/check_input_modes.py --nextflow nextflow --output /tmp/pan4ngs-germline-tests
 python3 tests/check_somatic_modes.py --nextflow nextflow --output /tmp/pan4ngs-somatic-tests
 python3 tests/check_somatic_commands.py --nextflow nextflow --output /tmp/pan4ngs-somatic-commands

@@ -39,6 +39,9 @@ def check(branch,mode,design,error=None):
   maps=[x for x in (dest/'work').glob('*/*/.command.sh') if 'touch male1.gam' in x.read_text() or 'touch female1.gam' in x.read_text()]
   assert len(maps)==2 and all(any((x.parent/(sample+'.gbz')).is_file() for sample in ['male1','female1']) for x in maps)
   if branch=='sv':
+   for sample in ['male1','female1']:
+    for suffix in ['.alignment.json','.markdup.txt']:
+     assert (dest/'results/somatic/alignments'/sample/(sample+suffix)).is_file()
    assert sum(':MANTA ' in n for n in names)==2
    assert len(list((dest/'results/somatic/sv').glob('*/results/variants/tumorSV.vcf.gz')))==2
   else:
@@ -55,3 +58,11 @@ for mode in ['fastq','bam_cram']:
   check(branch,mode,'paired','Current somatic workflow is tumor-only')
 for name,body,error in [('unknown','P1,missing,','Unknown or missing sample'),('unused','P1,male1,','Every input sample'),('reuse','P1,male1,\nP2,male1,','Sample used in multiple roles'),('duplicate','P1,male1,\nP1,female1,','Invalid or duplicate pair')]:
  (fix/(name+'.csv')).write_text('pair,tumor,normal\n'+body+'\n');check('sv','fastq',name,error)
+
+for name,body,error in [
+ ('empty_case_sheet','pair,tumor,normal\n','Pair sheet is empty'),
+ ('mistyped_normal','pair,tumor,normal_id\nP1,male1,female1\nP2,female1,\n','Expected case sheet columns'),
+ ('extra_normal','pair,tumor,normal\nP1,male1,,female1\nP2,female1,\n','Expected three fields'),
+]:
+ (fix/(name+'.csv')).write_text(body)
+ check('sv','fastq',name,error)

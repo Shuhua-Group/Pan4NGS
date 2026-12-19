@@ -17,5 +17,5 @@
   "germline_discovery_production_tool_versions": null,
   "somatic_mode": "tumor_only",
   "somatic_graph_policy": "sample-derived CPC2 diploid haplotype sampling",
-  "somatic_snv_preparation": "source steps 160 left-align -> 161 GATK MarkDuplicates -> per-chromosome Mutect2"
+  "somatic_snv_preparation": "Per-chromosome left alignment -> GATK MarkDuplicates -> per-chromosome Mutect2"
 }

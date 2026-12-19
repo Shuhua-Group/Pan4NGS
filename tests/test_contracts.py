@@ -18,8 +18,8 @@ class Contracts(unittest.TestCase):
         text=(ROOT/'bin/pan4ngs-stage').read_text()
         required=[
             'C["reads_per_chunk"])*4', 'split -l {lines} -d -a 3',
-            'kmc -k', 'vg haplotypes -v 2', 'vg giraffe -Z',
-            'PL:MGI', 'ratio>0.02', 'bamleftalign --fasta-reference ref.fa --compressed',
+            'kmc -k', 'vg haplotypes -v 2', 'vg giraffe',
+            'ratio>0.02', 'bamleftalign --fasta-reference ref.fa --compressed',
             'RealignerTargetCreator', 'abra2 --in', '--model_type=WGS',
             'bcftools concat -a',
             'vg deconstruct -L 0.75', "F_MISSING > 0.2", '--min-ac 1',
@@ -30,6 +30,11 @@ class Contracts(unittest.TestCase):
         self.assertNotIn('MarkDuplicates',text)
         self.assertNotIn('Mutect2',text)
 
+    def test_prefix_conversion_preserves_non_coordinate_fields(self):
+        sam=('@SQ\tSN:CHM13#0#chr2\tLN:100\n'
+             'read_CHM13#0#x\t0\tCHM13#0#chr2\t1\t60\t1M\tCHM13#0#chrX\t1\t0\tA\tI\tSA:Z:CHM13#0#chr1,1,+,1M,60,0;\tXX:Z:CHM13#0#unchanged\n')
+        out=subprocess.check_output(['bash','-c',stage.coordinate_filter('CHM13#0#')],input=sam,text=True)
+        self.assertEqual(out,'@SQ\tSN:chr2\tLN:100\nread_CHM13#0#x\t0\tchr2\t1\t60\t1M\tchrX\t1\t0\tA\tI\tSA:Z:chr1,1,+,1M,60,0;\tXX:Z:CHM13#0#unchanged\n')
     def test_step_155_threshold(self):
         for y_reads,expected in [(3,'male'),(2,'female'),(0,'female')]:
             with self.subTest(y_reads=y_reads), tempfile.TemporaryDirectory() as d:

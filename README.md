@@ -1,29 +1,36 @@
 # Pan4NGS
 
-Pan4NGS is a Nextflow DSL2 pipeline built on the CHM13v2-anchored CPC2 pangenome for germline and tumor-only somatic variant analysis. It uses read k-mers to sample CPC2 haplotypes and build a sample-specific graph from paired-end FASTQ or GRCh38-aligned BAM/CRAM read sources, supporting germline SNV/Indel calling, graph-panel SV/CNV genotyping, alignment-based SV/CNV discovery and catalog-based STR genotyping, as well as tumor-only SNV/Indel calling and SV candidate discovery, with results reported in CHM13v2 coordinates.
+Pan4NGS is a Nextflow DSL2 framework for pangenome-guided analysis of germline and tumor-only somatic variants in human short-read whole-genome sequencing data. To account for genetic diversity beyond a single linear reference, it uses each sample’s read k-mers to select haplotypes from the near-telomere-to-telomere CPC2 pangenome and build a personalized graph anchored to CHM13v2.
 
 ![Pan4NGS workflow](docs/images/pan4ngs-workflow.svg)
 
 ## Choose an analysis
 
-| Analysis | Command options | Guide |
+Pan4NGS accepts paired, gzipped FASTQ files or paired reads recovered from GRCh38 BAM or CRAM files. This lets you reanalyze archived cohorts alongside newly sequenced genomes. Results use CHM13v2 coordinates.
+
+**Germline** is the default. Choose one row per run. The `discovery` option runs Manta, CNVnator and ExpansionHunter on the same evidence BAM and keeps their results separate.
+
+| Goal | Tool | `--variant_type` | Guide |
+|---|---|---|---|
+| Genotype SV and CNV alleles in the sampled graph panel | PanGenie | `sv` | [Panel genotyping](docs/USER_MANUAL.md#pangenie-genotyping-from-fastq) |
+| Discover germline SVs | Manta | `sv_calling` | [SV discovery](docs/GERMLINE_DISCOVERY.md) |
+| Detect autosomal CNVs by read depth | CNVnator | `cnv` | [CNV discovery](docs/GERMLINE_DISCOVERY.md) |
+| Estimate repeat lengths at catalogued STR loci | ExpansionHunter | `str` | [STR genotyping](docs/GERMLINE_DISCOVERY.md#str-catalog-identity-and-coordinates) |
+| Run the three alignment-based SV, CNV and STR analyses | Manta, CNVnator and ExpansionHunter | `discovery` | [Combined run](docs/GERMLINE_DISCOVERY.md#2-run-the-branches) |
+| Call germline SNVs and short indels | DeepVariant | `snv_indel` | [Small variants](docs/USER_MANUAL.md#snvindel-calling-from-fastq) |
+
+**Somatic** analysis is tumor-only. Add `--analysis_type somatic --pairs pairs.csv` and leave the `normal` field empty. See the [tumor-only quick start](docs/SOMATIC_QUICK_START.md).
+
+| Goal | Tool | `--variant_type` |
 |---|---|---|
-| Germline SNV/Indel — DeepVariant | `--variant_type snv_indel` | [User manual](docs/USER_MANUAL.md) |
-| Graph-panel SV/CNV genotypes — PanGenie | `--variant_type sv` | [User manual](docs/USER_MANUAL.md) |
-| Germline SV discovery — Manta | `--variant_type sv_calling` | [Discovery guide](docs/GERMLINE_DISCOVERY.md) |
-| Autosomal CNV discovery — CNVnator | `--variant_type cnv` | [Discovery guide](docs/GERMLINE_DISCOVERY.md) |
-| Catalog-based STR genotyping — ExpansionHunter | `--variant_type str` | [Discovery guide](docs/GERMLINE_DISCOVERY.md) |
-| All three discovery/repeat branches | `--variant_type discovery` | [Discovery guide](docs/GERMLINE_DISCOVERY.md) |
-| Tumor-only SNV/Indel — Mutect2 | `--analysis_type somatic --variant_type snv_indel` | [Somatic quick start](docs/SOMATIC_QUICK_START.md) |
-| Tumor-only SV candidates — Manta | `--analysis_type somatic --variant_type sv` | [Somatic quick start](docs/SOMATIC_QUICK_START.md) |
+| Call tumor-only SNVs and short indels | Mutect2 | `snv_indel` |
+| Identify unscored SV candidates in the tumor | Manta | `sv` |
 
-Read preparation, KMC/KFF counting and CPC2 haplotype sampling are shared across analyses. PanGenie uses the personal GBZ and paired reads directly. All alignment-based branches use Giraffe mapping and graph-to-CHM13 projection, followed by caller-specific BAM preparation. Germline SNV/Indel uses left alignment and ABRA2; tumor-only Mutect2 uses per-chromosome left alignment and GATK MarkDuplicates. SV/CNV/STR discovery and tumor-only Manta retain supplementary/SA and paired-read evidence without left alignment or ABRA2.
-
-PanGenie genotypes alleles represented in the sampled graph panel; Manta and CNVnator provide separate alignment-based discovery outputs. ExpansionHunter estimates repeat lengths at catalogued loci. Tumor-only Manta produces unscored SV candidates. The development branches have engineering checks; real-caller and biological validation are still required. See the [validation record](docs/VALIDATION.md).
+PanGenie uses read k-mers to genotype a phased panel derived from the personalized graph. This branch skips read alignment. The other branches use Giraffe to map reads to that graph and `vg surject` to project alignments onto CHM13v2. The [workflow guide](docs/USER_MANUAL.md#workflow-and-additional-settings) explains how the pipeline prepares alignments for each caller.
 
 ## Get started
 
-**Version 0.4.0-dev · development snapshot.** Use a Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17 and Python ≥3.9. Download the CHM13v2-based CPC2 graph from [CPC Phase II](https://pog.fudan.edu.cn/cpc/#/phaseii). You also need matching reference files, a haplotype index and the configured tools or container images; see the [resource guide](resources/README.md).
+**Version 0.4.0-dev · development snapshot.** Use a Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17 and Python ≥3.9. Download the CHM13v2-based CPC2 graph from [CPC Phase II](https://pog.fudan.edu.cn/cpc/#/phaseii). You also need matching reference files, a haplotype index and the configured tools or container images. See the [resource guide](resources/README.md).
 
 ### 1. Get the pipeline
 
@@ -35,40 +42,44 @@ chmod +x bin/pan4ngs-* bin/run-snv-indel bin/run-sv
 
 ### 2. Configure your resources and reads
 
-For the DeepVariant/PanGenie quick start with paired-end FASTQ input:
+For a first germline run with DeepVariant or PanGenie, copy the FASTQ examples.
 
 ```bash
 cp examples/resources.json resources.json
 cp examples/samples.fastq.csv samples.csv
 ```
 
-Edit both files to use your actual absolute paths. In `resources.json`, configure the references, graph, container images, runtime and bind directories. In `samples.csv`, use one row per sample:
+Edit both files to use your actual absolute paths. In `resources.json`, configure the references, graph, container images, runtime and bind directories. In `samples.csv`, use one row per sample.
 
 ```csv
 sample,sex,fastq_1,fastq_2,alignment
 HG002,auto,/data/reads/HG002.R1.fastq.gz,/data/reads/HG002.R2.fastq.gz,
 ```
 
-Use `sex=auto` for read-based routing, or `male`/`female` for an explicit override, and leave `alignment` empty. Check the JSON syntax:
+Leave `alignment` empty for FASTQ input. DeepVariant and ExpansionHunter support read-based sex-chromosome routing (`auto`) or a `male` or `female` override. For a first DeepVariant run, check the configuration and record the resource checksums before launching Nextflow.
 
 ```bash
 python3 -m json.tool resources.json > /dev/null
+python3 bin/pan4ngs-preflight --resources resources.json \
+  --variant-type snv_indel --output resources.snv_indel.lock.json
 ```
+
+For PanGenie use `--variant-type sv` and a separate lock file. The [discovery](docs/GERMLINE_DISCOVERY.md) and [somatic](docs/SOMATIC_QUICK_START.md) guides use their own resource templates and preflight commands. Nextflow checks inputs at launch. Run preflight separately to record or verify hashes.
 
 See the [user guide](docs/USER_MANUAL.md#2-point-pan4ngs-to-your-references-and-tools) for required reference files and container setup, and the [sample-sheet instructions](docs/USER_MANUAL.md#3-list-your-sample-and-read-files) for multi-lane FASTQ and BAM/CRAM input.
 
 ### 3. Run your analysis
 
-Choose one branch per run. Germline is the default; somatic requires `--analysis_type somatic`. These examples use Slurm; replace `-profile slurm` with `-profile local` on a single Linux server.
+Choose one branch per run. Germline is the default. Somatic analysis requires `--analysis_type somatic`. These examples use Slurm. Replace `-profile slurm` with `-profile local` on a single Linux server.
 
-**Germline SNV/Indel calling**
+**Germline SNV/Indel calling with DeepVariant**
 
 ```bash
 nextflow run main.nf \
   --variant_type snv_indel --input_type fastq \
   --input samples.csv --resources resources.json \
   --outdir results/snv_indel \
-  -work-dir work -profile slurm -resume
+  -work-dir work/snv_indel -profile slurm -resume
 ```
 
 **PanGenie graph-panel genotyping**
@@ -78,12 +89,21 @@ nextflow run main.nf \
   --variant_type sv --input_type fastq \
   --input samples.csv --resources resources.json \
   --outdir results/pangenie \
-  -work-dir work -profile slurm -resume
+  -work-dir work/pangenie -profile slurm -resume
 ```
 
 **Germline SV/CNV discovery and STR genotyping**
 
-Copy `examples/resources.discovery.json` to `resources.discovery.json` and configure the required caller resources. To run all three branches:
+Start with `examples/resources.discovery.json`. Set the paths in your copy, choose autosomes and a bin size for CNVnator, and provide a reviewed CHM13 repeat catalog and its metadata for ExpansionHunter.
+
+```bash
+cp examples/resources.discovery.json resources.discovery.json
+# Edit resources.discovery.json before continuing.
+python3 bin/pan4ngs-preflight --analysis-type germline --variant-type discovery \
+  --resources resources.discovery.json --output resources.discovery.lock.json
+```
+
+Run all three branches with your germline sample sheet.
 
 ```bash
 nextflow run main.nf \
@@ -93,11 +113,22 @@ nextflow run main.nf \
   -profile slurm -resume
 ```
 
-Use `sv_calling`, `cnv` or `str` instead of `discovery` for one branch. Manta uses a germline model; CNVnator requires explicit autosomal contigs and bin size; ExpansionHunter requires an independently reviewed CHM13 catalog and its provenance metadata. Follow the [discovery guide](docs/GERMLINE_DISCOVERY.md) before running.
+To run a single caller, use `sv_calling`, `cnv` or `str` in both commands. Use a separate lock file and output directory for each run. [Resource requirements by caller](docs/GERMLINE_DISCOVERY.md#1-configure-the-resources).
 
 **Tumor-only somatic analysis**
 
-Configure `examples/resources.somatic.json` as `resources.somatic.json`. Prepare `samples.tumor.csv` from `examples/samples.tumor_only.fastq.csv` and `pairs.csv` from `examples/pairs.tumor_only.csv`; leave the `normal` column empty.
+Each tumor sample must occur once in the `tumor` column of `pairs.csv`. Keep the final comma so the `normal` field stays empty.
+
+```bash
+cp examples/resources.somatic.json resources.somatic.json
+cp examples/samples.tumor_only.fastq.csv samples.tumor.csv
+cp examples/pairs.tumor_only.csv pairs.csv
+# Edit the three files before continuing.
+python3 bin/pan4ngs-preflight --analysis-type somatic --variant-type snv_indel \
+  --resources resources.somatic.json --output resources.tumor_only_snv_indel.lock.json
+```
+
+Run Mutect2 on each tumor.
 
 ```bash
 nextflow run main.nf \
@@ -108,13 +139,13 @@ nextflow run main.nf \
   -profile slurm -resume
 ```
 
-Use `--variant_type sv` and separate output/work directories for Manta SV candidates. The current workflow rejects matched-normal assignments. Tool/resource setup and BAM/CRAM examples are in the [somatic guide](docs/SOMATIC_QUICK_START.md).
+For Manta candidates, set `--variant-type sv` in preflight and `--variant_type sv` in Nextflow. Use a separate lock, output directory and work directory. The current workflow rejects matched-normal assignments. Tool/resource setup and BAM/CRAM examples are in the [somatic guide](docs/SOMATIC_QUICK_START.md).
 
 The default request is **24 CPUs and 160 GB RAM per task**. For Slurm account/partition configuration, BAM/CRAM launch commands and resource adjustments, follow the [user guide](docs/USER_MANUAL.md#4-choose-a-workflow-and-run-it).
 
 ### 4. Find your results
 
-Paths below are relative to the selected `--outdir`; replace `<sample>` or `<case>` with your sample-sheet or case-sheet identifier.
+Paths below are relative to the selected `--outdir`. Replace `<sample>` or `<case>` with your sample-sheet or case-sheet identifier.
 
 | Analysis | Main result |
 |---|---|
@@ -126,15 +157,17 @@ Paths below are relative to the selected `--outdir`; replace `<sample>` or `<cas
 | Mutect2 tumor-only SNV/Indel | `somatic/snv_indel/<case>.somatic/<case>.somatic.final.vcf.gz` and `.tbi` |
 | Manta tumor-only SV candidates | `somatic/sv/<case>.manta/results/variants/tumorSV.vcf.gz` and `.tbi` |
 
-Mutect2 also retains the complete native filtered callset and a chromosome-status ledger. Manta tumor-only outputs are unscored candidates. Caller outputs remain separate; Pan4NGS does not merge them into one callset or infer absolute copy number.
+Mutect2 retains the full filtered callset and a chromosome status report. Its final VCF includes both `PASS` and unfiltered (`.`) records. Tumor-only results can include inherited variants. Manta candidates lack a somatic score.
 
-PanGenie retains the native graph-panel VCF, which may contain SNVs, indels and SVs. Execution reports are under `<outdir>/pipeline_info/`. Keep `work/` while using `-resume`; published combined FASTQs and chunks are symlinks into work storage.
+The PanGenie VCF can also contain SNVs and indels. Check panel membership before combining samples. An allele absent from a sample’s panel was never tested. A panel genotype does not establish absolute copy number.
+
+For reproducibility, save the Git commit, resource lock, input sheets, launch command and reports under `<outdir>/pipeline_info/`. Keep `work/` and the Nextflow cache for `-resume`. Combined FASTQs and chunks link to work storage. See [validation status](docs/VALIDATION.md) for the scope of the engineering tests and remaining production checks.
 
 For troubleshooting and complete usage instructions, see the **[Pan4NGS user guide](docs/USER_MANUAL.md)**.
 
 ## Citation
 
-Record the exact development snapshot or Git commit used. The following DOI identifies the archived **0.3.0 germline release**, not the current 0.4.0-dev somatic and germline discovery extensions:
+For **0.4.0-dev**, report the exact Git commit used. The DOI below identifies **0.3.0** and covers the archived DeepVariant and PanGenie workflows only.
 
 > Pan4NGS contributors. (2026). *Pan4NGS* (version 0.3.0). Zenodo. [https://doi.org/10.5281/zenodo.25198909](https://doi.org/10.5281/zenodo.25198909)
 

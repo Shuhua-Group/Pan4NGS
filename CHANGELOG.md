@@ -2,6 +2,14 @@
 
 Current behavior is defined by the latest entries and the user guides. Earlier development entries below preserve superseded implementations for provenance. The archived v0.3.0 tag and DOI remain unchanged.
 
+## 0.4.0-dev — input validation and caller checks
+
+- Reject empty or malformed input sheets and repeated FASTQ paths within a sample. Stage lanes separately so that files with identical names retain their order.
+- Preserve read names, read groups and non-coordinate fields during contig renaming. Use the sample ID for the read group and remove the fixed platform label.
+- Check chromosome and panel consistency, enforce resource bounds and protect existing resource locks during verification.
+- Check each tumor VCF against its expected case and sample before gathering. Restrict contamination pileups and filtering to the chromosome being analyzed. Publish duplicate metrics and provenance.
+- Add Nextflow command tests and document the scope of personalized graph analysis, tumor-only results and resource verification.
+
 ## 0.4.0-dev — workflow and documentation synchronization
 
 - Redraw the overview with shared preparation above three green/blue/purple analysis towers; separate PanGenie graph input from alignment-based callers and show somatic small-variant/SV routes in parallel.

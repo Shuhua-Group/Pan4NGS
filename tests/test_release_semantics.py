@@ -69,4 +69,26 @@ class ReleaseSemantics(unittest.TestCase):
             self.assertTrue((p/'S1.WGS.final.vcf.gz.tbi').is_file());self.assertEqual(json.loads((p/'S1.completeness.json').read_text())['status'],'complete')
             with pysam.VariantFile(str(p/'S1.WGS.final.vcf.gz')) as variants:self.assertEqual(len(list(variants)),5)
 
+    @unittest.skipUnless(HAVE_PYSAM,'install requirements-test.txt for real HTSlib tests')
+    def test_deconstructed_panel_renames_contigs_without_altering_identifiers(self):
+        import pysam
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder);self.setup_dir(p,['chr1'])
+            config=json.loads((p/'config.json').read_text())
+            config.update(ref='chm13.fa',exclude_graph_sample='GRCh38')
+            (p/'config.json').write_text(json.dumps(config))
+            (p/'chm13.fa.fai').write_text('chr1\t1000\t0\t1000\t1001\n')
+            (p/'fixture.vcf').write_text('##fileformat=VCFv4.2\n##contig=<ID=CHM13#0#chr1,length=1000>\n'
+                '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+                '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tGRCh38\tHAP\n'
+                'CHM13#0#chr1\t3\tCHM13#0#keep\tT\tA,C\t.\tPASS\t.\tGT\t0|2\t1|0\n'
+                'CHM13#0#chr1\t6\tdiscard\tT\tA\t.\tPASS\t.\tGT\t0|1\t0|0\n')
+            self.executable(p/'bin/vg',"from pathlib import Path\nprint(Path('fixture.vcf').read_text(),end='')\n")
+            self.executable(p/'bin/bcftools',"import sys,pysam.bcftools\ngetattr(pysam.bcftools,sys.argv[1])(*sys.argv[2:],catch_stdout=False)\n")
+            self.executable(p/'bin/tabix',"import sys,pysam\npysam.tabix_index(sys.argv[-1],preset='vcf',force=True)\n")
+            self.stage(p,'deconstruct','--cpus','1','--inputs','graph.gbz')
+            with pysam.VariantFile(str(p/'S1.pangenie_input.vcf')) as variants:
+                self.assertEqual(list(variants.header.samples),['HAP'])
+                self.assertEqual([(r.contig,r.id,r.alts) for r in variants],[('chr1','CHM13#0#keep',('A',))])
+
 if __name__=='__main__':unittest.main()

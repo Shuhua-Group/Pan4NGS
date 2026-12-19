@@ -16,7 +16,7 @@ for value in a.inputs:assert Path(value).is_file(),value
 Path('received.json').write_text(json.dumps(vars(a),indent=2))
 if a.stage=='bam':
  assert len(a.inputs)==2
- for suffix in ['.somatic.bam','.somatic.bam.bai']:Path(a.id+suffix).write_text('mock')
+ for suffix in ['.somatic.bam','.somatic.bam.bai','.alignment.json','.markdup.txt']:Path(a.id+suffix).write_text('mock')
 else:
  assert len(a.inputs)==(4 if a.normal else 2),vars(a)
  assert a.inputs[0].endswith(a.tumor+'.somatic.bam')
@@ -25,17 +25,16 @@ else:
 ''');mock.chmod(0o755)
 for name in ['cfg.json','ref.fa','r1.gz','r2.gz','normal.gbz','normal.dist','normal.min','T.gam','N.gam']:(out/name).write_text('{}' if name=='cfg.json' else 'fixture')
 (out/'main.nf').write_text(f'''nextflow.enable.dsl=2
-include {{ SOMATIC_BAM; MUTECT2; MANTA }} from '{ROOT}/modules/somatic'
+include {{ SOMATIC_BAM; MANTA }} from '{ROOT}/modules/somatic'
 workflow {{
  cfg=Channel.value(file('{out}/cfg.json'))
  resources=Channel.value([file('{out}/ref.fa')])
  mapped=Channel.of('T','N').map{{ id -> tuple(id,'auto',file('{out}/r1.gz'),file('{out}/r2.gz'),file('{out}/normal.gbz'),file('{out}/normal.dist'),file('{out}/normal.min'),file("{out}/${{id}}.gam")) }}
  SOMATIC_BAM(mapped,cfg,resources)
- cases=SOMATIC_BAM.out.collect(flat:false).flatMap {{ rows ->
+ cases=SOMATIC_BAM.out.alignments.collect(flat:false).flatMap {{ rows ->
   def t=rows.find{{it[0]=='T'}};def n=rows.find{{it[0]=='N'}}
   [tuple('ONLY_T','T','',[t[1],t[2]]),tuple('ONLY_N','N','',[n[1],n[2]])]
  }}
- MUTECT2(cases,cfg,resources)
  MANTA(cases,cfg,resources)
 }}
 ''')
@@ -44,7 +43,7 @@ cmd=[a.nextflow,'-log',str(out/'nextflow.log'),'run',str(out/'main.nf'),'-ansi-l
 r=subprocess.run(cmd,cwd=out,env=dict(os.environ,NXF_OFFLINE='true'),text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=180)
 (out/'console.log').write_text(r.stdout);assert r.returncode==0,r.stdout
 received=[json.loads(f.read_text()) for f in (out/'work').glob('*/*/received.json')]
-assert len(received)==6,received
-assert {(r['stage'],bool(r['normal'])) for r in received if r['stage']!='bam'}=={('mutect2',False),('manta',False)},received
-(out/'summary.json').write_text(json.dumps({'status':'PASS','tasks':6,'scope':'non-stub Nextflow command interpolation with mock executables','received':received},indent=2)+'\n')
-print('PASS: 6 non-stub process invocations; CPU/memory, tumor-only arguments and staged paths verified')
+assert len(received)==4,received
+assert {(r['stage'],bool(r['normal'])) for r in received if r['stage']!='bam'}=={('manta',False)},received
+(out/'summary.json').write_text(json.dumps({'status':'PASS','tasks':4,'scope':'non-stub Nextflow command interpolation with mock executables','received':received},indent=2)+'\n')
+print('PASS: 4 non-stub process invocations; CPU/memory, tumor-only arguments and staged paths verified')
