@@ -1,5 +1,13 @@
 # Changelog
 
+Current behavior is defined by the latest entries and the user guides. Earlier development entries below preserve superseded implementations for provenance. The archived v0.3.0 tag and DOI remain unchanged.
+
+## 0.4.0-dev — workflow and documentation synchronization
+
+- Redraw the overview with shared preparation above three green/blue/purple analysis towers; separate PanGenie graph input from alignment-based callers and show somatic small-variant/SV routes in parallel.
+- Synchronize the homepage and user guides with all current analysis choices, resource templates, run commands and native output paths. Remove internal step codes from the somatic quick start.
+- Clarify that Giraffe is used by every alignment-based route, while PanGenie consumes the personal graph and paired reads directly. No pipeline logic or version change.
+
 ## 0.4.0-dev — personal-graph and source-route correction, 19 December 2026
 
 - Supersede the earlier full-graph tumor-only implementation: restore per-sample KMC/KFF, CPC2 haplotype sampling and Giraffe, following the project owner's supplied array workflow.
@@ -8,7 +16,7 @@
 - Keep Manta on an SV-aware projection/evidence path from the same personal graph; no left alignment or ABRA2 there.
 - Reorder towers: SV green, germline SNV/Indel blue, somatic purple; retain common graph/mapping stages. No change to the archived v0.3.0 tag/DOI.
 
-## 0.4.0-dev — germline discovery and tumor-only scope, 19 December 2026
+## 0.4.0-dev — germline discovery and tumor-only scope, 19 December 2026 (graph policy superseded)
 
 - Restrict the current somatic entry point to tumor-only; use the full CPC2 graph, reject normal assignments before work, and remove KMC/haplotype resource requirements. Earlier paired prototypes are superseded.
 - Add optional germline `sv_calling` (Manta), `cnv` (CNVnator), `str` (ExpansionHunter) and combined `discovery` branches.
@@ -16,7 +24,7 @@
 - Require explicit autosomal CNV bins/contigs and a CHM13 repeat catalog with reference/catalog identity metadata. Preserve separate native outputs and per-caller provenance.
 - Update the workflow overview, branch guides, resource preflight and engineering tests. No new production/biological accuracy claim or archive DOI; v0.3.0 stays frozen.
 
-## 0.4.0-dev — somatic development extension, 18 December 2026
+## 0.4.0-dev — somatic development extension, 18 December 2026 (graph and paired-mode policy superseded)
 
 - Add opt-in `--analysis_type somatic`, `--pairs`, Mutect2 SNV/Indel and Manta SV workflows for matched and tumor-only samples.
 - Use a normal-derived shared graph for matched pairs and the full configured graph for tumor-only samples.

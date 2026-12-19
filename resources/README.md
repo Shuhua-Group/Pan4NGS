@@ -8,6 +8,17 @@ asset URL. Approved asset filenames, checksums and production container/tool
 versions still need to be recorded for a reproducible run.
 `RELEASE_STATUS.json` records the download entry and remaining manifest status.
 
+## Choose a resource template
+
+| Analysis | Template | Required branch-specific resources |
+|---|---|---|
+| DeepVariant / PanGenie | `examples/resources.json` | DeepVariant additionally needs cleaned CHM13 FASTA and PAR BED |
+| DeepVariant / PanGenie with CRAM | `examples/resources.bam_cram.json` | Exact original CRAM decoding FASTA |
+| Germline Manta / CNVnator / ExpansionHunter | `examples/resources.discovery.json` | Exact CHM13 FASTA; CNV bin/autosomes for CNVnator; validated CHM13 catalog and metadata for ExpansionHunter |
+| Tumor-only Mutect2 / Manta | `examples/resources.somatic.json` | CHM13 somatic FASTA; dictionary for Mutect2; optional matching AF/PoN/contamination VCFs |
+
+Every template requires matching CPC2 GBZ and `.hapl` resources, KMC/KFF and vg haplotype sampling. Alignment-based branches also use Giraffe and caller-specific projection/preparation. PanGenie consumes the personal graph and paired reads directly. When using CRAM with any template, configure the exact original `input_cram_ref` separately from the CHM13 caller reference.
+
 To prepare a run with resources you already have:
 
 1. Edit the paths in `resources.json` using the examples in the repository.
@@ -39,7 +50,7 @@ frozen benchmark. A personalized panel is not the complete CPC2 allele universe.
 Do not reuse older accuracy results as validation of this development snapshot.
 
 Third-party tool and resource licenses remain separate from the software MIT
-license. This repository does not redistribute the pending reference assets.
+license. This repository does not bundle reference assets, repeat catalogs or tool images.
 
 ## Somatic development resources
 

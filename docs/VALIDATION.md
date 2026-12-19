@@ -2,12 +2,12 @@
 
 **Pan4NGS 0.4.0-dev — engineering validation, 19 December 2026.**
 
-This is a development snapshot. It has no new biological-validation or real-caller performance claim. Identify it by the delivered source manifest/checksums or an eventual Git commit. The archived v0.3.0 DOI does not identify this snapshot.
+This is a development snapshot. It has no new biological-validation or real-caller performance claim. Identify it by the delivered source manifest/checksums and exact Git commit. The archived v0.3.0 DOI does not identify this snapshot.
 
 ## Completed checks
 
 - **44 Python unit/semantic tests passed**, including actual HTSlib BAM sorting, mate repair, duplicate marking and indexing; supplementary reads and SA coordinate tags were retained. Real HTSlib/bcftools VCF regression tests preserved PAR, multiallelic, phased and FORMAT values.
-- **12 tumor-only Nextflow integration cases passed**: four FASTQ/BAM-CRAM × SNV-Indel/SV runs; four matched-normal assignments rejected before preparation; and four invalid case sheets rejected before task submission. Stub traces confirm sample-specific KMC/haplotype sampling in both somatic branches and the 160→161→per-chromosome Mutect2 route.
+- **12 tumor-only Nextflow integration cases passed**: four FASTQ/BAM-CRAM × SNV-Indel/SV runs; four matched-normal assignments rejected before preparation; and four invalid case sheets rejected before task submission. Stub traces confirm sample-specific KMC/haplotype sampling in both somatic branches and the left-alignment → GATK MarkDuplicates → per-chromosome Mutect2 route.
 - **Six non-stub Nextflow process invocations passed with mock executables**, checking BAM/caller input staging, tumor-only arguments, and CPU/memory interpolation. The mock executables do not call variants.
 - **11 germline Nextflow regression cases passed**: four workflow/input combinations and seven expected validation failures, using stub tasks.
 - Caller-wrapper tests checked Mutect2 versus Manta arguments, optional contamination resources, native-output preservation and failure propagation using mock callers.

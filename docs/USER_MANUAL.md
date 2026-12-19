@@ -1,17 +1,30 @@
 # Pan4NGS user guide
 
 
-For **germline Manta SV discovery, CNVnator CNV discovery and ExpansionHunter repeat genotyping**, use the [discovery guide](GERMLINE_DISCOVERY.md). For **tumor-only Mutect2/Manta**, use the [somatic quick start](SOMATIC_QUICK_START.md). The existing DeepVariant and PanGenie instructions follow.
-
-Pan4NGS is a Nextflow DSL2 pipeline for germline SNV/Indel calling and genotyping of SVs and CNVs represented in the CHM13v2-anchored CPC2 pangenome. Starting from paired-end FASTQ or GRCh38-aligned BAM/CRAM read sources, it builds sample-specific pangenome graphs, calls SNVs and indels with DeepVariant, and genotypes graph-represented SVs and CNVs with PanGenie, reporting variants in CHM13v2 coordinates.
+Pan4NGS is a Nextflow DSL2 pipeline built on the CHM13v2-anchored CPC2 pangenome for germline and tumor-only somatic variant analysis. It uses read k-mers to sample CPC2 haplotypes and build a sample-specific graph from paired-end FASTQ or GRCh38-aligned BAM/CRAM read sources, supporting germline SNV/Indel calling, graph-panel SV/CNV genotyping, alignment-based SV/CNV discovery and catalog-based STR genotyping, as well as tumor-only SNV/Indel calling and SV candidate discovery, with results reported in CHM13v2 coordinates.
 
 **Version:** 0.4.0-dev development snapshot · **Platform:** Linux
 
-For your first run, start with one sample and follow steps 1–5. You will create two files: `resources.json` (reference and software paths) and `samples.csv` (your reads).
+This guide covers all analysis routes; steps 1–5 provide the detailed DeepVariant/PanGenie quick start. For your first run, choose one analysis and one sample. You will create two files: `resources.json` (reference and software paths) and `samples.csv` (your reads).
+
+## Choose your analysis
+
+| Analysis | Options | Resources and instructions |
+|---|---|---|
+| Germline SNV/Indel calling — DeepVariant | `--variant_type snv_indel` | Steps 1–5 below |
+| Graph-panel SV/CNV genotyping — PanGenie | `--variant_type sv` | Steps 1–5 below |
+| Germline SV discovery — Manta | `--variant_type sv_calling` | [Discovery guide](GERMLINE_DISCOVERY.md) |
+| Autosomal CNV discovery — CNVnator | `--variant_type cnv` | [Discovery guide](GERMLINE_DISCOVERY.md) |
+| Catalog-based STR genotyping — ExpansionHunter | `--variant_type str` | [Discovery guide](GERMLINE_DISCOVERY.md) |
+| Manta + CNVnator + ExpansionHunter | `--variant_type discovery` | [Discovery guide](GERMLINE_DISCOVERY.md) |
+| Tumor-only SNV/Indel — Mutect2 | `--analysis_type somatic --variant_type snv_indel` | [Somatic guide](SOMATIC_QUICK_START.md) |
+| Tumor-only SV candidates — Manta | `--analysis_type somatic --variant_type sv` | [Somatic guide](SOMATIC_QUICK_START.md) |
+
+Germline is the default. `sv` means PanGenie genotyping in germline mode and Manta candidates in somatic mode. Somatic runs require a case sheet with `normal` empty. Run branches separately, or use `discovery` to run the three germline discovery/repeat branches together. Do not use the baseline DeepVariant resource template unchanged for the new callers; their guides specify the required templates and files.
 
 ## Before you start
 
-You need:
+For the DeepVariant/PanGenie quick start, you need:
 
 - A Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17, Python ≥3.9, Bash, gzip, GNU `split` and `pigz`.
 - Singularity or Apptainer, with the tool images listed in [the resource template](../examples/resources.json).
@@ -27,10 +40,10 @@ The default request is **24 CPUs and 160 GB RAM per task**. Confirm that your cl
 ```bash
 git clone https://github.com/Shuhua-Group/Pan4NGS.git
 cd Pan4NGS
-chmod +x bin/pan4ngs-stage bin/pan4ngs-somatic bin/run-snv-indel bin/run-sv
+chmod +x bin/pan4ngs-* bin/run-snv-indel bin/run-sv
 ```
 
-Run the remaining commands from this directory. If cloning a private repository fails, sign in to GitHub with an account that has access.
+Run the remaining commands from this directory.
 
 Check the programs available on the machine where you launch the workflow:
 
@@ -189,6 +202,8 @@ Wait for Nextflow to finish successfully, then check the output for your sample.
 | SNV/Indel | `results/snv_indel/182.dv_post_process/HG002.WGS.final.vcf.gz` and `.tbi` |
 | PanGenie | `results/pangenie/210.pangenie/HG002_genotyping.vcf` |
 
+For discovery and somatic result paths, see the [discovery output table](GERMLINE_DISCOVERY.md) and [somatic output table](SOMATIC_QUICK_START.md#4-read-the-outputs).
+
 Replace `HG002` with the sample name in your CSV. Each run also writes execution reports, a timeline and task trace under `<outdir>/pipeline_info/`. Successful task completion confirms execution; assess the variants using your study's validation procedure.
 
 The PanGenie file retains the native multiallelic genotyping output. If your downstream analysis needs compressed/indexed, normalized or size-filtered variants, create those as separate derived files.
@@ -230,16 +245,26 @@ Put the absolute paths to these two files into the FASTQ sample sheet in step 3.
 
 ![Pan4NGS workflow](images/pan4ngs-workflow.svg)
 
-The diagram shows data dependencies. PanGenie uses the personalized graph and paired reads directly. Mapping-index construction and Giraffe mapping run only in the SNV/Indel branch.
+The diagram groups shared preparation above three analysis towers: SV/CNV/STR (green), germline SNV/Indel (blue), and tumor-only somatic (purple). These are selectable routes, not a command that launches every caller together.
 
-Both branches share read preparation, k-mer counting and graph sampling:
+All routes share read preparation, k-mer counting and graph sampling:
 
-1. **Count read k-mers.** KMC counts k-mers from each sample’s combined paired-end reads and exports a KFF file. The default k-mer length is 29.
-2. **Select CPC2 haplotypes.** `vg haplotypes` uses the sample KFF together with the CPC2 GBZ and matching haplotype index, with `--include-reference` and `--diploid-sampling`, to produce a sample-specific GBZ. This personalizes an existing CPC2 graph rather than assembling a new graph from reads.
-3. **Build mapping indices (SNV/Indel only).** `vg index` creates the distance index (`.dist`), and `vg minimizer` creates the minimizer index (`.min`) for that GBZ.
-4. **Map the reads (SNV/Indel only).** `vg giraffe` maps paired-read chunks to the personalized graph; the chunk GAMs are concatenated.
+1. **Prepare reads.** Combine paired FASTQs or extract paired reads from BAM/CRAM, then create compressed read chunks.
+2. **Count read k-mers.** KMC counts k-mers from each sample's combined paired-end reads and exports KFF; the default k-mer length is 29.
+3. **Sample CPC2 haplotypes.** `vg haplotypes --include-reference --diploid-sampling` uses the KFF, CPC2 GBZ and matching haplotype index to produce a sample-specific GBZ. This personalizes CPC2 rather than assembling a new graph from reads.
 
-The SNV/Indel branch continues with surjection, per-chromosome alignment processing and DeepVariant. The PanGenie branch derives a variant panel from the personalized GBZ and genotypes the combined reads.
+**PanGenie** derives a variant panel from the personal GBZ and genotypes the combined paired reads directly. It does not run Giraffe or require a projected BAM.
+
+**All alignment-based routes** build distance/minimizer indices, map read chunks with Giraffe, combine the GAMs, and project alignments into CHM13v2 coordinates. Preparation then depends on the caller:
+
+| Route | Alignment preparation | Analysis/output |
+|---|---|---|
+| Germline SNV/Indel | Sex routing, chromosome splitting, left alignment and ABRA2 | DeepVariant; concatenate chromosome VCFs |
+| Germline SV/CNV/STR | Supplementary/SA-aware projection, mate repair, sorting and duplicate marking | Parallel Manta/CNVnator/ExpansionHunter branches; separate native outputs |
+| Tumor-only SNV/Indel | Shared SNV surjection, chromosome splitting and left alignment, then GATK MarkDuplicates | Per-chromosome Mutect2, orientation model and filtering; combined filtered and final selected VCFs |
+| Tumor-only SV | Supplementary/SA-aware projection, mate repair, sorting and duplicate marking | Manta unscored tumor-only SV candidates |
+
+Somatic Mutect2 does not use ABRA2. The SV evidence paths do not use left alignment or ABRA2. The common projection box represents a shared operation with caller-specific settings, rather than a byte-identical BAM for every caller. CNVnator uses primary, nonduplicate autosomal depth reads; ExpansionHunter evaluates supplied catalog loci. See the branch guides for resources, commands, result paths and interpretation.
 
 <details>
 <summary>CPU, memory and resource defaults</summary>
@@ -255,7 +280,7 @@ Other template defaults include 20,000,000 read pairs per chunk, k-mer length 29
 <details>
 <summary>Sex-chromosome processing</summary>
 
-The SNV/Indel branch derives a routing label from mapped chrX/chrY read counts. With both counts positive, it rounds chrY/chrX to three decimal places and labels the sample `male` if the rounded value exceeds 0.02; otherwise the label is `female`. If chrX has no mapped reads or either chromosome count is unavailable, automatic routing is unresolved and fails; an explicit sample-sheet override is recorded.
+The germline DeepVariant branch derives a routing label from mapped chrX/chrY read counts. With both counts positive, it rounds chrY/chrX to three decimal places and labels the sample `male` if the rounded value exceeds 0.02; otherwise the label is `female`. If chrX has no mapped reads or either chromosome count is unavailable, automatic routing is unresolved and fails; an explicit sample-sheet override is recorded.
 
 The male route calls chrX and chrY with DeepVariant haploid-contig and CHM13v2 PAR settings. Final concatenation preserves DeepVariant GT and likelihood fields, including PAR calls; it does not rewrite genotype strings. The female route calls diploid chrX and omits chrY. All expected chromosome VCFs must be present and nonempty; a missing or zero-read expected chromosome stops the run. The final completeness JSON records the configured expected and observed set.
 
@@ -294,9 +319,9 @@ python3 -m unittest discover -s tests -v
 python3 tests/check_input_modes.py --nextflow nextflow --output /tmp/pan4ngs-stub-tests
 ```
 
-The integration-test output directory must not already exist. These checks include HTSlib-backed VCF preservation tests and stub workflow routing. They do not run vg/DeepVariant/PanGenie on real WGS reads or establish biological accuracy.
+The integration-test output directory must not already exist. These commands cover unit/semantic checks and baseline germline routing; the [validation record](VALIDATION.md#reproduce-engineering-tests) lists the additional somatic and discovery checks. Tests using mock callers do not establish real-caller performance or biological accuracy.
 
-Version 0.3.0 is retained across private development corrections. Record the exact Git commit as well as the version; see the [change log](../CHANGELOG.md).
+The current development version is 0.4.0-dev. The archived 0.3.0 tag and DOI remain unchanged. Record the exact Git commit as well as the version; see the [change log](../CHANGELOG.md).
 
 For reproducible analyses, save the source commit/tag, reference and container checksums, software versions, resource JSON, sample sheet, site configuration, launch command and execution reports.
 

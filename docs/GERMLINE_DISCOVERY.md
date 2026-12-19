@@ -2,12 +2,12 @@
 
 Pan4NGS 0.4.0-dev adds three optional branches alongside the existing DeepVariant and PanGenie workflows. Outputs use **CHM13v2 coordinates**. These are development integrations with engineering tests; real vg/Manta/CNVnator/ExpansionHunter runs and biological benchmarks are still required.
 
-| `--variant_type` | Tool and purpose | Main output under `<outdir>/germline/` |
+| `--variant_type` | Tool and purpose | Main output relative to `<outdir>` |
 |---|---|---|
-| `sv` | Existing PanGenie graph-panel genotyping | `<outdir>/210.pangenie/` (existing path) |
-| `sv_calling` | Manta germline SV discovery | `sv_calling/<sample>.sv_calling/results/variants/diploidSV.vcf.gz` and `.tbi` |
-| `cnv` | CNVnator autosomal read-depth CNV discovery | `cnv/<sample>.cnv/<sample>.cnvnator.calls.txt` and `<sample>.root` |
-| `str` | ExpansionHunter catalog-based repeat-length genotyping | `str/<sample>.str/<sample>.vcf` and `.json` |
+| `sv` | Existing PanGenie graph-panel genotyping | `210.pangenie/<sample>_genotyping.vcf` |
+| `sv_calling` | Manta germline SV discovery | `germline/sv_calling/<sample>.sv_calling/results/variants/diploidSV.vcf.gz` and `.tbi` |
+| `cnv` | CNVnator autosomal read-depth CNV discovery | `germline/cnv/<sample>.cnv/<sample>.cnvnator.calls.txt` and `<sample>.root` |
+| `str` | ExpansionHunter catalog-based repeat-length genotyping | `germline/str/<sample>.str/<sample>.vcf` and `.json` |
 | `discovery` | Run all three new branches on the same evidence BAM | All three outputs above |
 
 The PanGenie output path remains `<outdir>/210.pangenie/`, outside the new `germline/` subdirectory. Each new caller directory includes `provenance.json`. Preserve native FILTER, genotypes, confidence intervals, BND representation and caller-specific fields. The pipeline does not automatically merge these outputs, split multiallelic records, convert CNVnator depth into absolute copy number, or rewrite repeat genotypes as sequence-resolved SV alleles. An empty successful CNV calls table is permitted and is distinct from a failed task.
@@ -76,9 +76,9 @@ Replace `discovery` with `sv_calling`, `cnv` or `str` to run only one tool. For 
 
 Read k-mers (KMC, default k=29) guide `vg haplotypes --include-reference --diploid-sampling`; Giraffe maps reads to the resulting personal graph. The new branches project reads with supplementary alignment support, normalize coordinate names and equivalent CIGAR operations, repair mate metadata, coordinate-sort, and mark duplicates. They retain clipping, discordant-pair and supplementary/SA evidence available from projection. Final evidence BAMs are under `germline/alignments/<sample>/`. Independent libraries are currently treated as one merged library per sample; UMI handling is not implemented.
 
-This path **does not use left alignment or ABRA2**. It shares the tested alignment-preparation implementation with somatic processing, with a separate germline resource configuration and separate output names. It does not run somatic callers or introduce tumor/normal roles. PanGenie remains an independent graph-panel branch.
+This path **does not use left alignment or ABRA2**. It shares the SV evidence-preparation implementation with tumor-only Manta, with a separate germline resource configuration and separate output names. It does not run somatic callers or introduce tumor/normal roles. PanGenie remains an independent graph-panel branch.
 
-- **Manta:** a single sample is supplied using `--bam`, with its germline diploid model; native `diploidSV` and other Manta results are preserved. This differs from somatic `--tumorBam`/`--normalBam` and tumor-only candidates.
+- **Manta:** a single sample is supplied using `--bam`, with its germline diploid model; native `diploidSV` and other Manta results are preserved. Tumor-only Manta instead receives `--tumorBam` and emits unscored candidates.
 - **CNVnator:** a temporary depth BAM excludes unmapped, secondary, supplementary, QC-fail and duplicate records (SAM flags `0xF04`). It runs tree → histogram → statistics → partition → call with the explicit bin size and the exact FASTA. GC correction is retained. The native table reports normalized depth; the ROOT file is retained, and the temporary depth BAM is removed after success. OpenMP threads are bounded by the task CPU request; not every stage uses all threads.
 - **ExpansionHunter:** preserves native VCF/JSON repeat-size genotypes and confidence intervals. Catalog targets determine the tested locus space. Long expansions can remain lower bounds or uncertain rather than fully resolved alleles.
 

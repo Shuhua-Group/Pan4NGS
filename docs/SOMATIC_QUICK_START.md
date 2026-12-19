@@ -4,7 +4,7 @@
 **Input:** paired-end short-read WGS, supplied as FASTQ or BAM/CRAM read sources
 **Coordinates:** CHM13v2.0
 
-The current somatic workflow supports **tumor-only** SNV/Indel analysis with Mutect2 and SV candidate discovery with Manta. Like the supplied Pan4NGS array workflow, each sample uses **KMC → KFF → vg haplotypes diploid sampling → personal GBZ → Giraffe mapping**. Tumor-only specifies the caller design; it does not bypass personal-graph construction. Matched tumor–normal case assignments are rejected before preparation; the earlier paired prototype remains available only in Git history.
+The current somatic workflow supports **tumor-only** SNV/Indel analysis with Mutect2 and SV candidate discovery with Manta. Each sample uses **KMC → KFF → vg haplotypes diploid sampling → personal GBZ → Giraffe mapping**. Tumor-only specifies the caller design; it does not bypass personal-graph construction. Matched tumor–normal case assignments are rejected before preparation.
 
 This extension has engineering tests, including actual HTSlib BAM operations. Real vg/GATK/Manta end-to-end runs and biological tumor-only benchmarking remain outstanding. The archived 0.3.0 germline DOI does not validate this extension.
 
@@ -24,7 +24,7 @@ Replace every `/absolute/...` placeholder. Set `runtime` and `bind` for your Sin
 | KMC | `kmc` with KFF output |
 | vg | `haplotypes`, `index`, `minimizer`, `giraffe`, `surject`; **`--supplementary`** support is required for the SV evidence path |
 | samtools | `view`, `sort`, `fixmate -m`, `markdup`, `index`, `quickcheck` |
-| FreeBayes / bcftools | `bamleftalign` for step 160; bcftools `concat`, `view`, `index` for final callsets |
+| FreeBayes / bcftools | `bamleftalign` for chromosome-level left alignment; bcftools `concat`, `view`, `index` for final callsets |
 | GATK 4 | `MarkDuplicates`, `Mutect2`, `LearnReadOrientationModel`, `FilterMutectCalls`; optional `GetPileupSummaries`, `CalculateContamination` |
 | Manta | `configManta.py` and its generated `runWorkflow.py`, including the installation's Python runtime |
 
@@ -99,12 +99,12 @@ Mutect2 uses allocated PairHMM threads and a Java heap of 75% of task memory. Ma
 
 ## 4. Read the outputs
 
-All branches count each sample's read k-mers and sample its CPC2 haplotypes before Giraffe mapping. For somatic SNV/Indel, **the same SURJECT process used by germline SNV/Indel** produces the coordinate-sorted graph-projected BAM. The source-aligned caller path then follows:
+All branches count each sample's read k-mers and sample its CPC2 haplotypes before Giraffe mapping. For somatic SNV/Indel, **the same SURJECT process used by germline SNV/Indel** produces the coordinate-sorted graph-projected BAM. The caller path then follows:
 
-1. **160:** extract each configured chromosome, normalize coordinate names to CHM13, and left-align with `bamleftalign`.
-2. **161:** run **GATK MarkDuplicates**, retaining duplicate-marked reads (`REMOVE_DUPLICATES=false`) and an adjacent BAM index.
-3. **190:** run tumor-only Mutect2 **per chromosome**, followed by the orientation model, optional contamination estimation and FilterMutectCalls. It does **not** use the ABRA2 output from step 170.
-4. Validate the chromosome ledger, concatenate native filtered callsets, and also generate a final selected callset retaining `PASS`/`.` records (equivalent filter selection to the supplied script, while retaining INFO/FORMAT fields). Both callsets are indexed.
+1. Extract each configured chromosome, normalize coordinate names to CHM13, and left-align with `bamleftalign`.
+2. Run **GATK MarkDuplicates**, retaining duplicate-marked reads (`REMOVE_DUPLICATES=false`) and an adjacent BAM index.
+3. Run tumor-only Mutect2 **per chromosome**, followed by the orientation model, optional contamination estimation and FilterMutectCalls. It does **not** use the ABRA2 output from germline realignment.
+4. Validate the chromosome ledger, concatenate native filtered callsets, and also generate a final selected callset retaining `PASS`/`.` records while retaining native INFO/FORMAT fields. Both callsets are indexed.
 
 No mapped reads on a chromosome produce an explicit `zero_reads_skipped` status, rather than an invented negative result. All configured chromosomes must have a status; every `ready` chromosome must have a caller output. A sample with no callable chromosomes fails. Read-based skips are not a claim of complete genome coverage.
 
@@ -118,9 +118,9 @@ For **Manta SV**, the same personal graph and Giraffe GAM feed an SV-aware surje
 | Chromosome ledger | `somatic/snv_indel/<case>.somatic/chromosome_status.json` | Called and zero-read chromosomes |
 | Manta | `somatic/sv/<case>.manta/results/variants/tumorSV.vcf.gz` and `.tbi` | Native **unscored tumor-only SV candidates**, not a confirmed somatic callset |
 
-Steps 160/161 publish under `somatic/preparation/`; Manta's evidence BAM/metrics are under `somatic/alignments/<sample>/`. Execution reports are in `pipeline_info/`. A case sheet with a matched normal remains unsupported and is rejected before any preparation task.
+Chromosome left-alignment and GATK duplicate-marking outputs publish under `somatic/preparation/`; Manta's evidence BAM/metrics are under `somatic/alignments/<sample>/`. Execution reports are in `pipeline_info/`. A case sheet with a matched normal remains unsupported and is rejected before any preparation task.
 
-Without a matched normal and suitable CHM13 population/PoN resources, germline variants and artifacts are harder to distinguish. Sample-derived diploid graph sampling may affect aneuploid or low-VAF tumor alleles; restoring the source workflow does not establish biological accuracy. Projection, left alignment and caller-specific evidence effects need independent evaluation. Purity, ploidy, absolute copy number and repeat mosaicism are not inferred.
+Without a matched normal and suitable CHM13 population/PoN resources, germline variants and artifacts are harder to distinguish. Sample-derived diploid graph sampling may affect aneuploid or low-VAF tumor alleles; the shared preparation requires independent biological validation. Projection, left alignment and caller-specific evidence effects need independent evaluation. Purity, ploidy, absolute copy number and repeat mosaicism are not inferred.
 
 ## 5. Validate before scientific use
 
