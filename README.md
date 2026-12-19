@@ -1,12 +1,12 @@
 # Pan4NGS
 
-Pan4NGS is a Nextflow DSL2 framework for pangenome-guided analysis of germline and tumor-only somatic variants in human short-read whole-genome sequencing data. To account for genetic diversity beyond a single linear reference, it uses each sample’s read k-mers to select haplotypes from the near-telomere-to-telomere CPC2 pangenome and build a personalized graph anchored to CHM13v2.
+Pan4NGS is a Nextflow DSL2 workflow for germline and tumor-only somatic variant analysis of human short-read whole genomes. It uses read k-mers to select haplotypes from the CHM13v2-anchored CPC2 pangenome and builds a personalized graph for each sample.
 
 ![Pan4NGS workflow](docs/images/pan4ngs-workflow.svg)
 
 ## Choose an analysis
 
-Pan4NGS accepts paired, gzipped FASTQ files or paired reads recovered from GRCh38 BAM or CRAM files. This lets you reanalyze archived cohorts alongside newly sequenced genomes. Results use CHM13v2 coordinates.
+Start with paired-end FASTQ files (`.fastq.gz`) or paired reads extracted from GRCh38-aligned BAM or CRAM files. Pan4NGS reports variants in CHM13v2 coordinates.
 
 **Germline** is the default. Choose one row per run. The `discovery` option runs Manta, CNVnator and ExpansionHunter on the same evidence BAM and keeps their results separate.
 
@@ -64,7 +64,7 @@ python3 bin/pan4ngs-preflight --resources resources.json \
   --variant-type snv_indel --output resources.snv_indel.lock.json
 ```
 
-For PanGenie use `--variant-type sv` and a separate lock file. The [discovery](docs/GERMLINE_DISCOVERY.md) and [somatic](docs/SOMATIC_QUICK_START.md) guides use their own resource templates and preflight commands. Nextflow checks inputs at launch. Run preflight separately to record or verify hashes.
+For PanGenie use `--variant-type sv` and a separate lock file. The [discovery](docs/GERMLINE_DISCOVERY.md) and [somatic](docs/SOMATIC_QUICK_START.md) guides use their own resource templates and preflight commands. Run preflight separately to record or verify hashes. Use hyphens in preflight options (`--variant-type`) and underscores in Nextflow options (`--variant_type`).
 
 See the [user guide](docs/USER_MANUAL.md#2-point-pan4ngs-to-your-references-and-tools) for required reference files and container setup, and the [sample-sheet instructions](docs/USER_MANUAL.md#3-list-your-sample-and-read-files) for multi-lane FASTQ and BAM/CRAM input.
 
@@ -161,7 +161,7 @@ Mutect2 retains the full filtered callset and a chromosome status report. Its fi
 
 The PanGenie VCF can also contain SNVs and indels. Check panel membership before combining samples. An allele absent from a sample’s panel was never tested. A panel genotype does not establish absolute copy number.
 
-For reproducibility, save the Git commit, resource lock, input sheets, launch command and reports under `<outdir>/pipeline_info/`. Keep `work/` and the Nextflow cache for `-resume`. Combined FASTQs and chunks link to work storage. See [validation status](docs/VALIDATION.md) for the scope of the engineering tests and remaining production checks.
+For reproducibility, save the Git commit, resource lock, input sheets, launch command and reports under `<outdir>/pipeline_info/`. Keep `work/` and the Nextflow cache for `-resume`. Combined FASTQs and chunks link to work storage. See [workflow checks](docs/VALIDATION.md) for test commands and environment requirements.
 
 For troubleshooting and complete usage instructions, see the **[Pan4NGS user guide](docs/USER_MANUAL.md)**.
 

@@ -10,7 +10,7 @@ a=p.parse_args(); output=Path(a.output).resolve(); output.mkdir(parents=True,exi
 fixture=output/'fixture'
 subprocess.run([sys.executable,str(ROOT/'tests/make_fixture.py'),str(fixture)],cwd=ROOT,check=True)
 results=[]
-def check(name,branch,mode,sheet,config,expected_error=None):
+def check(name,branch,mode,sheet,config,expected_error=None,extra=()):
     destination=output/name;destination.mkdir()
     command=[a.nextflow,'-log',str(destination/'nextflow.log'),'run',str(ROOT/'main.nf'),'-ansi-log','false',
              '-stub-run','-c',str(ROOT/'conf/stub.config'),
@@ -18,6 +18,7 @@ def check(name,branch,mode,sheet,config,expected_error=None):
              '--outdir',str(destination/'results'),'-work-dir',str(destination/'work')]
     if branch is not None: command+=['--variant_type',branch]
     if mode is not None: command+=['--input_type',mode]
+    command.extend(extra)
     run=subprocess.run(command,cwd=ROOT,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=90)
     (destination/'console.log').write_text(run.stdout)
     if expected_error:
@@ -74,4 +75,21 @@ lanes=','.join(f'{fixture}/L1/{mate}.gz;{fixture}/L2/{mate}.gz' for mate in ['R1
 check('repeated_lane_basenames','sv','fastq','lanes.csv','resources.json')
 staged=list((output/'repeated_lane_basenames/work').glob('*/*/reads04/R2.gz'))
 assert len(staged)==1 and staged[0].resolve()==fixture/'L2/R2.gz'
+for name,options,message in [
+    ('pairs_without_somatic',['--pairs','pairs.csv'],'--pairs requires --analysis_type somatic'),
+    ('hyphenated_somatic',['--analysis-type','somatic','--pairs','pairs.csv'],'Unknown Pan4NGS parameter'),
+    ('mistyped_cpu',['--process_cpu','2'],'Unknown Pan4NGS parameter'),
+    ('invalid_cpu',['--process_cpus','0'],'--process_cpus must be a positive integer'),
+]:
+    check(name,'sv','fastq','samples.csv','resources.json',message,options)
+c=json.loads((fixture/'resources.json').read_text())
+for image in ('kmc','vg'):
+    directory=fixture/image
+    directory.mkdir()
+    asset=directory/'common.sif'
+    asset.write_text(image)
+    c['images'][image]=str(asset)
+(fixture/'resource_names.json').write_text(json.dumps(c))
+check('repeated_resource_basenames','sv','fastq','samples.csv','resource_names.json')
+assert {f.read_text() for f in (output/'repeated_resource_basenames/work').glob('*/*/resources*/common.sif')}=={'vg','kmc'}
 (output/'summary.json').write_text(json.dumps(results,indent=2)+'\n')

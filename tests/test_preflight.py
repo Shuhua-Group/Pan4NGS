@@ -32,6 +32,23 @@ class Preflight(unittest.TestCase):
                     (p/'config.json').write_text(json.dumps(dict(config,**{key:value})))
                     self.assertNotEqual(self.run_check(p).returncode,0)
                     self.assertEqual(json.loads((p/'out.json').read_text())['status'],'incomplete')
+    def test_native_gatk3_lock_and_image_conflict(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder); config=self.fixture(p)
+            for k in ('gatk3_jar','gatk3_java'):
+                (p/k).write_text('fixture')
+                config[k]=str(p/k)
+            (p/'config.json').write_text(json.dumps(config))
+            r=self.run_check(p)
+            self.assertEqual(r.returncode,0,r.stderr)
+            roles={x['role'] for x in json.loads((p/'out.json').read_text())['assets']}
+            self.assertTrue({'gatk3_jar','gatk3_java'}<=roles)
+            config['images']={'gatk3':config['gatk3_jar']}
+            (p/'config.json').write_text(json.dumps(config))
+            r=self.run_check(p)
+            self.assertNotEqual(r.returncode,0)
+            self.assertIn('Choose either images.gatk3',r.stderr)
+
     def test_preserve_verified_lock(self):
         with tempfile.TemporaryDirectory() as folder:
             p=Path(folder);self.fixture(p);self.assertEqual(self.run_check(p).returncode,0)

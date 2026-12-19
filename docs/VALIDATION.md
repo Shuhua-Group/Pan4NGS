@@ -1,22 +1,22 @@
-# Validation status
+# Workflow checks
 
 **Pan4NGS 0.4.0-dev — engineering validation, 19 December 2026.**
 
-This is a development snapshot. It has no new biological-validation or real-caller performance claim. Identify it by the delivered source manifest/checksums and exact Git commit. The archived v0.3.0 DOI does not identify this snapshot.
+Record the exact Git commit, configuration and resource lock for each run.
 
 ## Completed checks
 
-These checks used Nextflow 24.10.6, Java 17, Python 3.10 and pysam 0.23.3 on macOS. The Python suite passed 50 tests. These include HTSlib-based checks on synthetic BAM and VCF files covering mate repair, duplicate marking, coordinate names, supplementary alignments, phasing and FORMAT fields.
+These checks used Nextflow 24.10.6, Java 17, Python 3.10 and pysam 0.23.3 on macOS. The Python suite passed 51 tests. These include HTSlib-based checks on synthetic BAM and VCF files covering mate repair, duplicate marking, coordinate names, supplementary alignments, phasing and FORMAT fields.
 
 | Nextflow routing tests | Successful routes | Rejected before a task ran |
 |---|---:|---:|
-| DeepVariant and PanGenie | 5 | 11 |
+| DeepVariant and PanGenie | 6 | 15 |
 | Germline SV, CNV and STR workflows | 8 | 0 |
 | Tumor-only Mutect2 and Manta | 4 | 11 |
 
-The 39 routing cases used stub tasks. They covered FASTQ and BAM/CRAM input selection, repeated lane basenames, empty or malformed input sheets and unsupported matched-normal designs.
+The 44 routing cases used stub tasks. They covered FASTQ and BAM/CRAM input selection, repeated lane and resource filenames, incorrect parameter names, empty or malformed input sheets and unsupported matched-normal designs.
 
-Separate Nextflow tests executed the command templates with mock executables. Two germline runs started at `main.nf` and checked read order, singleton chromosome groups and the alignment-free PanGenie route. Other tests checked male and female DeepVariant commands, evidence BAM inputs, caller arguments, chromosome-specific Mutect2 processing, duplicate metrics and gathering. The mock executables cannot establish caller accuracy or compatibility with production images.
+Separate Nextflow tests executed the command templates with mock executables. Two germline runs started at `main.nf` and checked read order, singleton chromosome groups and the alignment-free PanGenie route. Other tests checked male and female DeepVariant commands, evidence BAM inputs, caller arguments, chromosome-specific Mutect2 processing, duplicate metrics and gathering. These checks exercise command construction and file handling. Test your tool installations separately on a compute node.
 
 ## Reproduce engineering tests
 
@@ -32,17 +32,11 @@ python3 tests/check_somatic_small_commands.py --nextflow nextflow --output /tmp/
 python3 tests/check_discovery_modes.py --nextflow nextflow --output /tmp/pan4ngs-discovery-tests
 ```
 
-Each integration-test output path must be new. Synthetic fixtures are unsuitable for biological analysis. Unit tests report skipped HTSlib checks if pysam is unavailable; install the pinned dependency to run them.
+Choose new output paths for the integration tests. Install the pinned pysam dependency to include the HTSlib checks.
 
-## Remaining production validation
+## Check a deployment
 
-- Exact graph/reference/haplotype compatibility, production tool versions and immutable container/resource identities must be frozen. See [resource status](../resources/RELEASE_STATUS.json).
-- Somatic vg/GATK/Manta end-to-end runs, Slurm execution, real CPU hours and peak memory have not been measured in this work.
-- Benchmark independent tumor–normal material with explicit VAF, purity, copy-number, variant-class and region strata. Assess effects of graph selection and projection, especially novel SVs. Tumor-only Manta output is unscored candidate evidence, not a confirmed somatic set.
-- Existing germline and PanGenie scientific limitations remain: sampled-panel candidate scope, full-chromosome haplotype continuity, sex/mitochondrial ploidy interpretation, and absolute copy-number estimation require appropriate validation.
-
-The somatic module does not establish CNV accuracy, a low-VAF detection limit, clinical validity, precision, recall or F1. Successful scheduling and file processing are engineering evidence only.
-
-## Germline discovery resource/benchmark gaps
-
-No production CHM13 ExpansionHunter catalog or frozen Manta/CNVnator/ExpansionHunter image set is bundled. Validate all target motifs, flanks, interruptions and off-target definitions against the exact FASTA. File hashes and interval bounds do not certify catalog biology. Validate CNV bin-size sensitivity and graph-projection depth bias independently; the implemented CNV model is autosomal, not tumor absolute-copy-number inference. Discovery callers retain separate native outputs. No PanVariants merge rules, accuracy figures or benchmarks are imported.
+1. Confirm that the compute nodes can read the sample files and resources. Check the runtime and executable paths for each selected caller.
+2. Run the branch-specific [resource checks](../resources/README.md). Keep a copy of the configuration and the resulting lock.
+3. Run a sample from start to finish. Check the trace, sample identifiers, chromosome status, output indexes and caller logs. The [user guide](USER_MANUAL.md#5-find-your-results) lists the output paths.
+4. Save the launch command and site configuration with the run reports. Keep the work directory and cache if you plan to resume.

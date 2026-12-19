@@ -1,6 +1,6 @@
 # Germline SV/CNV discovery and repeat genotyping
 
-Pan4NGS 0.4.0-dev adds three optional branches alongside the existing DeepVariant and PanGenie workflows. Outputs use **CHM13v2 coordinates**. These are development integrations with engineering tests; real vg/Manta/CNVnator/ExpansionHunter runs and biological benchmarks are still required.
+Pan4NGS 0.4.0-dev adds three optional branches alongside the existing DeepVariant and PanGenie workflows. Outputs use **CHM13v2 coordinates**.
 
 | `--variant_type` | Tool and purpose | Main output relative to `<outdir>` |
 |---|---|---|
@@ -83,11 +83,9 @@ This path **does not use left alignment or ABRA2**. It shares the SV evidence-pr
 - **CNVnator:** a temporary depth BAM excludes unmapped, secondary, supplementary, QC-fail and duplicate records (SAM flags `0xF04`). It runs tree → histogram → statistics → partition → call with the explicit bin size and the exact FASTA. GC correction is retained. The native table reports normalized depth; the ROOT file is retained, and the temporary depth BAM is removed after success. OpenMP threads are bounded by the task CPU request; not every stage uses all threads.
 - **ExpansionHunter:** preserves native VCF/JSON repeat-size genotypes and confidence intervals. Catalog targets determine the tested locus space. Long expansions can remain lower bounds or uncertain rather than fully resolved alleles.
 
-Normal diploid graph sampling and graph projection may reduce evidence for alleles absent from the sampled graph. Depth distortion, repeat ambiguity and projection loss require validation; alignment-based discovery does not guarantee recovery of every novel SV. The current CNV branch does not infer tumor purity, ploidy, allele-specific copy number or somatic CNVs. Any future cross-caller integration must retain source calls and reconcile breakpoint, allele, repeat and copy-number semantics explicitly.
-
 ## Method sources
 
-The hybrid strategy is informed by [PanVariants](https://doi.org/10.1093/gigascience/giag105), whose Methods combine PanGenie, Manta, CNVnator and ExpansionHunter. Pan4NGS uses CPC2/CHM13 resources and preserves separate native outputs; it does not reproduce that paper's in-house merge rules or inherit its reported accuracy.
+The choice of callers follows [PanVariants](https://doi.org/10.1093/gigascience/giag105). Pan4NGS uses CPC2 and CHM13v2 resources and keeps each caller’s outputs separate.
 
 - [Manta 1.6.0 user guide](https://github.com/Illumina/manta/blob/v1.6.0/docs/userGuide/README.md)
 - [CNVnator 0.4.1 usage](https://github.com/abyzovlab/CNVnator/blob/v0.4.1/README.md)

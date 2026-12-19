@@ -4,9 +4,7 @@
 **Input:** paired-end short-read WGS, supplied as FASTQ or BAM/CRAM read sources
 **Coordinates:** CHM13v2.0
 
-The current somatic workflow supports **tumor-only** SNV/Indel analysis with Mutect2 and SV candidate discovery with Manta. Each sample uses **KMC → KFF → vg haplotypes diploid sampling → personal GBZ → Giraffe mapping**. Tumor-only specifies the caller design; it does not bypass personal-graph construction. Matched tumor–normal case assignments are rejected before preparation.
-
-This extension has engineering tests, including actual HTSlib BAM operations. Real vg/GATK/Manta end-to-end runs and biological tumor-only benchmarking remain outstanding. The archived 0.3.0 germline DOI does not validate this extension.
+Use Mutect2 to call tumor-only SNVs and short indels, or Manta to identify unscored SV candidates. Both routes use the same k-mer sampling, personalized graph construction and Giraffe mapping steps as the alignment-based germline workflows. Leave the `normal` column empty. Pan4NGS rejects matched-normal assignments.
 
 ## 1. Prepare tools and resources
 
@@ -119,7 +117,7 @@ Both tumor-only branches use read k-mers to sample CPC2 haplotypes before Giraff
 
 No mapped reads on a chromosome produce an explicit `zero_reads_skipped` status, rather than an invented negative result. All configured chromosomes must have a status; every `ready` chromosome must have a caller output. A sample with no callable chromosomes fails. Read-based skips are not a claim of complete genome coverage.
 
-For **Manta SV**, the same personal graph and Giraffe GAM feed an SV-aware surjection path that retains supplementary/SA and discordant-pair evidence, repairs mates and uses samtools duplicate marking. This path bypasses left alignment/ABRA2. Thus graph sampling and mapping are shared in logic, while projection/preparation settings preserve evidence appropriate to each caller. The germline/somatic SNV SURJECT path retains the existing `--prune-low-cplx` behavior; SV-aware projection enables `--supplementary` instead. The figure shows these as a common projection stage, not as a claim that every caller consumes a byte-identical BAM.
+For **Manta SV**, `vg surject --supplementary` retains supplementary alignments and discordant-pair evidence. Pan4NGS repairs mates and marks duplicates with samtools. The small-variant projection uses `--prune-low-cplx`. Only the small-variant route applies left alignment.
 
 | Branch | Output under `<outdir>` | Meaning |
 |---|---|---|
@@ -131,10 +129,10 @@ For **Manta SV**, the same personal graph and Giraffe GAM feed an SV-aware surje
 
 Chromosome left-alignment outputs, duplicate-marked BAMs, GATK metrics and provenance files appear under `somatic/preparation/`; Manta's evidence BAM, index, metrics and provenance are under `somatic/alignments/<sample>/`. Execution reports are in `pipeline_info/`. A case sheet with a matched normal remains unsupported and is rejected before any preparation task.
 
-Without a matched normal and suitable CHM13 population/PoN resources, germline variants and artifacts are harder to distinguish. Sample-derived diploid graph sampling may affect aneuploid or low-VAF tumor alleles; the shared preparation requires independent biological validation. Projection, left alignment and caller-specific evidence effects need independent evaluation. Purity, ploidy, absolute copy number and repeat mosaicism are not inferred.
+Tumor-only calls can include inherited variants and artifacts. The workflow does not estimate tumor purity, ploidy or absolute copy number.
 
-## 5. Validate before scientific use
+## 5. Check the run
 
-Freeze code, image versions and reference/graph checksums. Evaluate tumor-only results against independently established somatic truth, stratified by VAF, variant class and genomic context. A matched normal may inform independent validation without being an input to this workflow. HG002 germline reads alone are not tumor-only validation. Real-caller runtime, CPU hours, peak memory and somatic accuracy estimates are not supplied by the engineering tests.
+Match each output to its tumor and case identifiers. For Mutect2, inspect `chromosome_status.json` and distinguish skipped chromosomes from chromosomes with zero selected calls. For Manta, check the VCF header, candidate count and index. Keep the resource lock, launch command and software versions with your reports.
 
 [Manta guide](https://github.com/Illumina/manta/blob/v1.6.0/docs/userGuide/README.md) · [GATK FilterMutectCalls](https://gatk.broadinstitute.org/hc/en-us/articles/4409917406107-FilterMutectCalls)

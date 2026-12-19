@@ -1,6 +1,6 @@
 # Pan4NGS user guide
 
-Pan4NGS is a Nextflow DSL2 framework for pangenome-guided analysis of germline and somatic variants in human short-read whole-genome sequencing data. For each newly sequenced or archived sample, Pan4NGS uses read k-mers to select haplotypes from the near-telomere-to-telomere CPC2 pangenome and builds a personalized graph anchored to CHM13v2.
+Pan4NGS is a Nextflow DSL2 workflow for germline and tumor-only somatic variant analysis of human short-read whole genomes. It uses read k-mers to select haplotypes from the CHM13v2-anchored CPC2 pangenome and builds a personalized graph for each sample.
 
 **Version:** 0.4.0-dev development snapshot · **Platform:** Linux
 
@@ -85,7 +85,12 @@ Open `resources.json` in a text editor. Replace every `/absolute/...` placeholde
 
 For your first run, keep the other settings from the template **if they match your resource set**. In particular, `path_prefix` must match the graph's reference paths (the supplied example uses `CHM13#0#`), and chromosome names must match the FASTA and graph. Ask the resource provider to confirm these settings if you are unsure.
 
-The GATK3 image must contain `/usr/GenomeAnalysisTK.jar`. The DeepVariant image must contain `/opt/deepvariant/bin/run_deepvariant` and support `--haploid_contigs` and `--par_regions_bed`.
+For GATK3, choose one installation method.
+
+- **Container** — Set `images.gatk3` to an image containing `/usr/GenomeAnalysisTK.jar`.
+- **Local installation** — Omit `images.gatk3`. Set `gatk3_jar` and `gatk3_java` at the top level of the resource JSON to absolute paths to the GATK3 JAR and a compatible Java executable on the compute nodes. Keep the Java runtime used to launch Nextflow separate.
+
+The DeepVariant image must contain `/opt/deepvariant/bin/run_deepvariant` and support `--haploid_contigs` and `--par_regions_bed`.
 
 Check JSON syntax after editing:
 
@@ -110,7 +115,7 @@ python3 bin/pan4ngs-preflight --resources resources.json \
   --output resources.rechecked.json
 ```
 
-Confirm graph, haplotype index and reference compatibility with the resource provider. A successful preflight cannot establish sequence identity across different resources or caller accuracy.
+Confirm that the GBZ, haplotype index and reference belong to the same graph build. Check the tool paths and commands on a compute node.
 
 **Coordinate rule:** Pan4NGS generates CHM13v2-coordinate results. BAM/CRAM files supply paired reads. The workflow extracts reads and discards singletons. Alignment-based callers remap the reads. PanGenie uses the paired reads directly. No existing variant calls are lifted over.
 
@@ -144,6 +149,18 @@ For CRAM, replace the BAM path with your `.cram` path and configure `input_cram_
 Keep the header exactly as shown. Use unique sample names containing letters, numbers, underscores, hyphens or periods, starting with a letter or number. Use `sex=auto` for read-based routing, or `male` / `female` for an explicit override. DeepVariant and ExpansionHunter record inferred and selected labels in `<sample>.sex.json`. PanGenie, Manta, CNVnator and Mutect2 do not use this label for genotype routing. If automatic inference is unresolved, review the counts and supply an explicit label; the run stops instead of assuming female. Use a separate run for FASTQ inputs and BAM/CRAM inputs.
 
 ## 4. Choose a workflow and run it
+
+Use the exact option names below. For example, resource checks use `--variant-type` and Nextflow uses `--variant_type`.
+
+| Nextflow option | Value |
+|---|---|
+| `--analysis_type` | `germline` (default) or `somatic` (tumor-only) |
+| `--variant_type` | Required. Choose a value from the analysis table above. |
+| `--input_type` | `fastq` or `bam_cram` |
+| `--input`, `--resources` | Sample CSV and resource JSON for this run |
+| `--pairs` | Required only in somatic mode. Leave `normal` empty. |
+| `--outdir` | Results directory. Default is `results`. Use separate directories for different runs. |
+| `--process_cpus`, `--process_memory` | Per-task defaults are `24` and `'160 GB'`. KMC needs at least 80 GB of task memory for the example `kmc_ram` of 64. |
 
 Choose the command for your input and analysis. These examples submit tasks to **Slurm**. On a single Linux server, replace `-profile slurm` with `-profile local`.
 
@@ -187,7 +204,7 @@ nextflow run main.nf \
   -work-dir work -profile slurm -resume
 ```
 
-The `sv` option selects PanGenie graph-panel genotyping, including SVs and CNVs represented in the CPC2-derived panel. Its native VCF can also contain panel SNVs and indels. CNV genotyping here refers to graph-represented variant alleles; the workflow does not independently estimate absolute copy number. The sampled panel is a subset of the CPC2 allele space, so an allele absent from that panel has not been evaluated by PanGenie. Validate panel membership and CNV-specific performance before making broader claims.
+The `sv` option selects PanGenie graph-panel genotyping, including SVs and CNVs represented in the CPC2-derived panel. Its native VCF can also contain panel SNVs and indels. CNV genotyping here refers to graph-represented variant alleles; the workflow does not independently estimate absolute copy number. The sampled panel is a subset of the CPC2 allele space, so an allele absent from that panel has not been evaluated by PanGenie. Check the sample’s `.panel.json` and panel VCF before comparing genotypes across samples.
 
 If your cluster requires a partition or account, create `site.config` with your own values:
 
@@ -211,7 +228,7 @@ Wait for Nextflow to finish successfully, then check the output for your sample.
 
 For discovery and somatic result paths, see the [discovery output table](GERMLINE_DISCOVERY.md) and [somatic output table](SOMATIC_QUICK_START.md#4-read-the-outputs).
 
-Replace `HG002` with the sample name in your CSV. Each run also writes execution reports, a timeline and task trace under `<outdir>/pipeline_info/`. Successful task completion confirms execution; assess the variants using your study's validation procedure.
+Replace `HG002` with the sample name in your CSV. Each run also writes execution reports, a timeline and task trace under `<outdir>/pipeline_info/`. Check the sample names, contigs and record counts in each VCF.
 
 The PanGenie file retains the native multiallelic genotyping output. If your downstream analysis needs compressed/indexed, normalized or size-filtered variants, create those as separate derived files.
 
@@ -331,7 +348,7 @@ python3 -m unittest discover -s tests -v
 python3 tests/check_input_modes.py --nextflow nextflow --output /tmp/pan4ngs-stub-tests
 ```
 
-The integration-test output directory must not already exist. These commands cover unit/semantic checks and baseline germline routing; the [validation record](VALIDATION.md#reproduce-engineering-tests) lists the additional somatic and discovery checks. Tests using mock callers do not establish real-caller performance or biological accuracy.
+The integration-test output directory must not already exist. These commands cover unit/semantic checks and baseline germline routing; the [validation record](VALIDATION.md#reproduce-engineering-tests) lists the additional somatic and discovery checks. These checks use synthetic inputs and mock callers.
 
 The current development version is 0.4.0-dev. The archived 0.3.0 tag and DOI remain unchanged. Record the exact Git commit as well as the version; see the [change log](../CHANGELOG.md).
 
@@ -339,4 +356,4 @@ For reproducible analyses, save the source commit/tag, reference and container c
 
 </details>
 
-For the tested software environment and outstanding biological validation, see [validation status](VALIDATION.md).
+See [workflow checks](VALIDATION.md) for the test environment and the scope of each check.

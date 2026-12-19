@@ -11,7 +11,7 @@ def tool(name, cmd):
     image=C.get("images",{}).get(name)
     if not image: return cmd
     binds=set(filter(None,C.get("bind","").split(","))); binds.add(str(Path.cwd()))
-    for directory in [Path.cwd(),Path("resources"),Path("reads"),*Path.cwd().glob("reads[0-9]*")]:
+    for directory in [Path.cwd(),Path("resources"),*Path.cwd().glob("resources[0-9]*"),Path("reads"),*Path.cwd().glob("reads[0-9]*")]:
         if directory.exists():
             for item in directory.iterdir():
                 if item.is_symlink() and item.is_dir(): binds.add(str(item.resolve()))
@@ -184,7 +184,9 @@ def main():
         left=v[0]; chrom=a.chr
         for link,target in [("ref.fa",C["ref"]),("ref.fa.fai",C["ref"]+".fai"),("ref.dict",str(Path(C["ref"]).with_suffix(".dict"))),("ref_clean.fa",C["ref_clean"]),("ref_clean.fa.fai",C["ref_clean"]+".fai")]: Path(link).symlink_to(Path(target).resolve())
         Path("gatk_tmp").mkdir(); Path("abra_tmp").mkdir(); run(tool("samtools",f"samtools faidx ref_clean.fa {q(chrom)}")+f" > {q(chrom)}.fa"); run(tool("samtools",f"samtools faidx {q(chrom)}.fa"))
-        intervals=f"{s}.{chrom}.IndelRealigner.intervals"; run(tool("gatk3",f"java -Djava.io.tmpdir=./gatk_tmp -Xms6G -Xmx6G -jar /usr/GenomeAnalysisTK.jar -T RealignerTargetCreator -nt {t} -R ref.fa --remove_program_records --disable_bam_indexing -L {q(chrom)} -I {q(left)} -o {q(intervals)} -U ALLOW_SEQ_DICT_INCOMPATIBILITY"))
+        java=q(C.get("gatk3_java","java"))
+        jar=q(C.get("gatk3_jar","/usr/GenomeAnalysisTK.jar"))
+        intervals=f"{s}.{chrom}.IndelRealigner.intervals"; run(tool("gatk3",f"{java} -Djava.io.tmpdir=./gatk_tmp -Xms6G -Xmx6G -jar {jar} -T RealignerTargetCreator -nt {t} -R ref.fa --remove_program_records --disable_bam_indexing -L {q(chrom)} -I {q(left)} -o {q(intervals)} -U ALLOW_SEQ_DICT_INCOMPATIBILITY"))
         bed=intervals+".bed"; expanded=intervals+".ex.bed"; run(f"awk -F '[:-]' '{{ if($3==\"\"){{print $1\"\\t\"$2-1\"\\t\"$2}}else{{print $1\"\\t\"$2-1\"\\t\"$3}} }}' {q(intervals)} > {q(bed)}")
         run(tool("bedtools",f"bedtools slop -i {q(bed)} -g {q(chrom)}.fa.fai -b {int(C['expansion_bases'])}")+f" > {q(expanded)}"); output=f"{s}.{chrom}.giraffe.realigned.bam"
         run(tool("abra2",f"abra2 --in {q(left)} --out {q(output)} --ref ref_clean.fa --threads {t} --targets {q(expanded)} --tmpdir ./abra_tmp --index"))

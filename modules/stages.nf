@@ -3,7 +3,7 @@ process PREP {
     publishDir { "${params.outdir}/${params.input_type == 'fastq' ? '110.fastq_prep' : '111.cram_prep'}/${id}" }, mode:'symlink'
     input:
     tuple val(id), val(sex), path(reads, stageAs: 'reads??/*')
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), val(sex), path("${id}.combined_R1.fastq.gz"), path("${id}.combined_R2.fastq.gz"), path('chunks')
     script:
@@ -18,7 +18,7 @@ process KMC {
     publishDir "${params.outdir}/120.kmc", mode:'copy', pattern:'*.kff'
     input:
     tuple val(id), val(sex), path(r1), path(r2), path(chunks)
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), val(sex), path(r1), path(r2), path(chunks), path("${id}_kmc.kff")
     script:
@@ -32,7 +32,7 @@ process HAP {
     publishDir "${params.outdir}/130.haplotype", mode:'copy', pattern:"${id}.gbz"
     input:
     tuple val(id), val(sex), path(r1), path(r2), path(chunks), path(kff)
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), val(sex), path(r1), path(r2), path(chunks), path("${id}.gbz")
     script:
@@ -46,7 +46,7 @@ process INDEX {
     publishDir "${params.outdir}/130.haplotype", mode:'copy', pattern:"${id}.{dist,min}"
     input:
     tuple val(id), val(sex), path(r1), path(r2), path(chunks), path(gbz)
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), val(sex), path(r1), path(r2), path(chunks), path(gbz), path("${id}.dist"), path("${id}.min")
     script:
@@ -60,7 +60,7 @@ process MAP {
     publishDir "${params.outdir}/140.giraffe", mode:'copy', pattern:'*.gam'
     input:
     tuple val(id), val(sex), path(r1), path(r2), path(chunks), path(gbz), path(dist), path(min)
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), val(sex), path(r1), path(r2), path(gbz), path(dist), path(min), path("${id}.gam")
     script:
@@ -74,7 +74,7 @@ process SURJECT {
     publishDir "${params.outdir}/150.surject", mode:'copy', pattern:'*.giraffe.sorted.bam*'
     input:
     tuple val(id), val(sex), path(r1), path(r2), path(gbz), path(dist), path(min), path(gam)
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), val(sex), path("${id}.giraffe.sorted.bam"), path("${id}.giraffe.sorted.bam.bai")
     script:
@@ -88,7 +88,7 @@ process SEX {
     publishDir "${params.outdir}/155.sex_detect", mode:'copy', pattern:'*.sex*'
     input:
     tuple val(id), val(input_sex), path(bam), path(bai)
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), path("${id}.sex"), path(bam), path(bai), emit: classified
     path "${id}.sex.json", emit: qc
@@ -102,7 +102,7 @@ process SPLIT_LEFT {
     tag "$id:$chr"
     input:
     tuple val(id), val(chr), path(sexfile), path(bam), path(bai)
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), val(chr), path(sexfile), path("${id}.${chr}.giraffe.left_shifted.bam"), path("${id}.${chr}.giraffe.left_shifted.bam.bai")
     script:
@@ -116,7 +116,7 @@ process ABRA2 {
     publishDir "${params.outdir}/170.abra2", mode:'copy', pattern:'*.giraffe.realigned.*'
     input:
     tuple val(id), val(chr), path(sexfile), path(bam), path(bai)
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), val(chr), path(sexfile), path("${id}.${chr}.giraffe.realigned.bam"), path("${id}.${chr}.giraffe.realigned.bai")
     script:
@@ -130,7 +130,7 @@ process DV_AUTO {
     publishDir "${params.outdir}/180.dv_autosomes", mode:'copy', pattern:'*.vcf.gz*'
     input:
     tuple val(id), val(chr), path(sexfile), path(bam), path(bai)
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), val(chr), path(sexfile), path("${id}.${chr}.giraffe_dv.vcf.gz"), path("${id}.${chr}.giraffe_dv.vcf.gz.tbi"), path("${id}.${chr}.giraffe_dv.g.vcf.gz"), path("${id}.${chr}.giraffe_dv.g.vcf.gz.tbi")
     script:
@@ -144,7 +144,7 @@ process DV_SEX {
     publishDir "${params.outdir}/181.dv_sex_chr", mode:'copy', pattern:'*.vcf.gz*'
     input:
     tuple val(id), val(chr), path(sexfile), path(bam), path(bai)
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), val(chr), path(sexfile), path("${id}.${chr}.giraffe_dv.vcf.gz"), path("${id}.${chr}.giraffe_dv.vcf.gz.tbi"), path("${id}.${chr}.giraffe_dv.g.vcf.gz"), path("${id}.${chr}.giraffe_dv.g.vcf.gz.tbi")
     script:
@@ -158,7 +158,7 @@ process POSTPROCESS {
     publishDir "${params.outdir}/182.dv_post_process", mode:'copy', pattern:'*.{vcf.gz,vcf.gz.tbi,json}'
     input:
     tuple val(id), path(sexfile), path(auto_vcfs), path(sex_vcfs), path(auto_indexes), path(sex_indexes)
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), path("${id}.WGS.final.vcf.gz"), path("${id}.WGS.final.vcf.gz.tbi"), emit: variants
     path "${id}.completeness.json", emit: completeness
@@ -174,7 +174,7 @@ process DECONSTRUCT {
     publishDir "${params.outdir}/200.vg_genotype", mode:'copy', pattern:'*.{vcf,vcf.gz,vcf.gz.tbi,json}'
     input:
     tuple val(id), val(sex), path(r1), path(r2), path(gbz)
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), path("${id}.pangenie_input.vcf"), path(r1), path(r2), emit: pangenie
     path "${id}.gbz.vcf.gz", emit: graph_vcf
@@ -191,7 +191,7 @@ process PANGENIE {
     publishDir "${params.outdir}/210.pangenie", mode:'copy', pattern:'*_genotyping.vcf'
     input:
     tuple val(id), path(panel), path(r1), path(r2)
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), path("${id}_genotyping.vcf")
     script:

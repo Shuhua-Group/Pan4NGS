@@ -4,6 +4,11 @@ include { EVIDENCE_BAM; GERMLINE_CALL } from './modules/discovery'
 include { SOMATIC } from './workflows/somatic'
 
 workflow {
+    def allowed = ['analysis_type','variant_type','input_type','input','resources','pairs','outdir','process_cpus','process_memory']
+    def unexpected = params.keySet().findAll { !(it in allowed) }
+    if (unexpected) error "Unknown Pan4NGS parameter(s): ${unexpected.join(', ')}. Use underscores in Nextflow options, e.g. --analysis_type somatic. Supported options: ${allowed.join(', ')}"
+    if (params.pairs && params.analysis_type!='somatic') error '--pairs requires --analysis_type somatic. Germline runs use --input alone.'
+    if (!(params.process_cpus instanceof Integer) || params.process_cpus<1) error '--process_cpus must be a positive integer'
     if (!(params.analysis_type in ['germline','somatic'])) error 'Use --analysis_type germline OR somatic'
     if (params.analysis_type=='somatic' && !params.pairs) error 'Somatic analysis requires --pairs pairs.csv with normal empty (tumor-only)'
     if (!(params.variant_type in ['snv_indel','sv','sv_calling','cnv','str','discovery'])) error 'Required: --variant_type snv_indel, sv, sv_calling, cnv, str or discovery'
@@ -24,10 +29,14 @@ workflow {
         if (!(c.expansion_bases instanceof Integer) || c.expansion_bases<0) error 'expansion_bases must be a nonnegative integer'
     }
     if (params.analysis_type=='germline' && params.variant_type=='snv_indel' && (!('chrX' in c.chromosomes) || !c.chromosomes.any{it in (c.autosomes+['chrM'])})) error 'SNV/Indel requires chrX and at least one configured autosome/chrM'
-    params.graph_gbz=c.graph_gbz; params.graph_hapl=c.graph_hapl
     def refs=[c.ref,c.ref+'.fai',c.graph_gbz]
     refs += c.graph_hapl
     if (params.analysis_type=='germline' && params.variant_type=='snv_indel') refs += [c.ref.replaceFirst(/(\.[^\/.]+)?$/,'.dict'),c.ref_clean,c.ref_clean+'.fai',c.par_bed]
+    if (params.analysis_type=='germline' && params.variant_type=='snv_indel') {
+        if ((c.gatk3_jar || c.gatk3_java) && c.images?.gatk3) error 'Choose either images.gatk3 or a local GATK3 installation'
+        if (c.gatk3_jar) refs += c.gatk3_jar
+        if (c.gatk3_java) refs += c.gatk3_java
+    }
     if (c.input_cram_ref) refs += [c.input_cram_ref,c.input_cram_ref+'.fai']
     def imageNames=['samtools','pigz','kmc','vg'] + (params.variant_type=='sv' ? ['bcftools','pangenie'] : ['freebayes','gatk3','bedtools','abra2','deepvariant','bcftools'])
     if (params.analysis_type=='somatic') {

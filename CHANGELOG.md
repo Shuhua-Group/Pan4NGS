@@ -2,6 +2,13 @@
 
 Current behavior is defined by the latest entries and the user guides. Earlier development entries below preserve superseded implementations for provenance. The archived v0.3.0 tag and DOI remain unchanged.
 
+## 0.4.0-dev — launch parameters and resource handling
+
+- Reject unknown workflow options and require `--analysis_type somatic` when a case sheet is supplied.
+- Keep resources with the same filename in separate staging directories.
+- Support a local GATK3 JAR and Java executable as an alternative to the GATK3 image. Include these files in resource checks.
+- Document the launch parameters, per-branch results and workflow checks.
+
 ## 0.4.0-dev — input validation and caller checks
 
 - Reject empty or malformed input sheets and repeated FASTQ paths within a sample. Stage lanes separately so that files with identical names retain their order.

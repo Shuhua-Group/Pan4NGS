@@ -28,7 +28,7 @@ def tool(config, name, command):
         return command
     binds = set(filter(None, config.get('bind', '').split(',')))
     binds.add(str(Path.cwd()))
-    for folder in [Path.cwd(), Path('resources'), Path('reads'), Path('alignments')]:
+    for folder in [Path.cwd(), Path('resources'), *Path.cwd().glob('resources[0-9]*'), Path('reads'), Path('alignments')]:
         if folder.exists():
             for item in folder.iterdir():
                 if item.is_symlink() and item.is_dir():

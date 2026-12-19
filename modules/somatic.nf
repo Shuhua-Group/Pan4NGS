@@ -3,7 +3,7 @@ process SOMATIC_BAM {
     publishDir "${params.outdir}/somatic/alignments/${id}", mode:'copy', pattern:'*.{bam,bai,json,txt}'
     input:
     tuple val(id), val(sex), path(r1), path(r2), path(gbz), path(dist), path(mini), path(gam)
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), path("${id}.somatic.bam"), path("${id}.somatic.bam.bai"), emit: alignments
     path "${id}.alignment.json", emit: provenance
@@ -19,7 +19,7 @@ process MANTA {
     publishDir "${params.outdir}/somatic/sv", mode:'copy'
     input:
     tuple val(id), val(tumor), val(normal), path(alignments, stageAs: 'alignments/*')
-    path cfg; path resources, stageAs: 'resources/*'
+    path cfg; path resources, stageAs: 'resources??/*'
     output:
     tuple val(id), path("${id}.manta")
     script:

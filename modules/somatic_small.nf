@@ -3,7 +3,7 @@ process SOMATIC_LEFT {
     publishDir "${params.outdir}/somatic/preparation/160.left_align", mode:'copy'
     input:
     tuple val(tumor), val(chr), path(bam), path(bai)
-    path cfg; path resources, stageAs:'resources/*'
+    path cfg; path resources, stageAs:'resources??/*'
     output:
     tuple val(tumor), val(chr), path("${tumor}.${chr}.left")
     script:
@@ -16,7 +16,7 @@ process SOMATIC_MARKDUP {
     publishDir "${params.outdir}/somatic/preparation/161.markdup", mode:'copy', pattern:'*.{bam,bai,txt,json}'
     input:
     tuple val(tumor), val(chr), path(left)
-    path cfg; path resources, stageAs:'resources/*'
+    path cfg; path resources, stageAs:'resources??/*'
     output:
     tuple val(tumor), val(chr), path("${tumor}.${chr}.dedup.bam"), path("${tumor}.${chr}.dedup.bam.bai"), emit: alignments
     path "${tumor}.${chr}.markdup.json", emit: provenance
@@ -31,7 +31,7 @@ process MUTECT2_CHR {
     publishDir "${params.outdir}/somatic/snv_indel/chromosomes", mode:'copy'
     input:
     tuple val(id), val(tumor), val(chr), path(bam), path(bai)
-    path cfg; path resources, stageAs:'resources/*'
+    path cfg; path resources, stageAs:'resources??/*'
     output:
     tuple val(id), val(chr), path("${id}.${chr}.mutect2")
     script:
@@ -44,7 +44,7 @@ process SOMATIC_GATHER {
     publishDir "${params.outdir}/somatic/snv_indel", mode:'copy'
     input:
     tuple val(id), path(calls), path(status_dirs)
-    path cfg; path resources, stageAs:'resources/*'
+    path cfg; path resources, stageAs:'resources??/*'
     output:
     tuple val(id), path("${id}.somatic")
     script:

@@ -3,7 +3,7 @@ process EVIDENCE_BAM {
     publishDir "${params.outdir}/germline/alignments/${id}", mode:'copy', pattern:'*.{bam,bai,json,txt}'
     input:
     tuple val(id), val(input_sex), path(r1), path(r2), path(gbz), path(dist), path(mini), path(gam)
-    path cfg; path resources, stageAs:'resources/*'
+    path cfg; path resources, stageAs:'resources??/*'
     output:
     tuple val(id), val(input_sex), path("${id}.germline.bam"), path("${id}.germline.bam.bai"), emit: alignments
     path "${id}.alignment.json", emit: provenance
@@ -19,7 +19,7 @@ process GERMLINE_CALL {
     publishDir "${params.outdir}/germline/${branch}", mode:'copy'
     input:
     tuple val(id), val(input_sex), val(branch), path(bam), path(bai)
-    path cfg; path resources, stageAs:'resources/*'
+    path cfg; path resources, stageAs:'resources??/*'
     output:
     tuple val(id), val(branch), path("${id}.${branch}")
     script:
