@@ -1,12 +1,12 @@
 # Workflow checks
 
-**Pan4NGS 0.4.0-dev — engineering validation, 19 December 2026.**
+**Pan4NGS 0.3.0 — workflow checks on the main branch, 19 December 2026.**
 
 Record the exact Git commit, configuration and resource lock for each run.
 
 ## Completed checks
 
-These checks used Nextflow 24.10.6, Java 17, Python 3.10 and pysam 0.23.3 on macOS. The Python suite passed 51 tests. These include HTSlib-based checks on synthetic BAM and VCF files covering mate repair, duplicate marking, coordinate names, supplementary alignments, phasing and FORMAT fields.
+The [tested workflow](https://github.com/Shuhua-Group/Pan4NGS/tree/dc89ae04a6ec4d194ba698a0c4a9dc5ae4106d7c) included the updates to the main branch. These checks used Nextflow 24.10.6, Java 17, Python 3.10 and pysam 0.23.3 on macOS. The Python suite passed 51 tests. These include HTSlib-based checks on synthetic BAM and VCF files covering mate repair, duplicate marking, coordinate names, supplementary alignments, phasing and FORMAT fields.
 
 | Nextflow routing tests | Successful routes | Rejected before a task ran |
 |---|---:|---:|

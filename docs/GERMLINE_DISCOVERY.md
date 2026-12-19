@@ -1,6 +1,6 @@
 # Germline SV/CNV discovery and repeat genotyping
 
-Pan4NGS 0.4.0-dev adds three optional branches alongside the existing DeepVariant and PanGenie workflows. Outputs use **CHM13v2 coordinates**.
+Pan4NGS 0.3.0 on the main branch offers three optional analyses alongside DeepVariant and PanGenie. Outputs use **CHM13v2 coordinates**.
 
 | `--variant_type` | Tool and purpose | Main output relative to `<outdir>` |
 |---|---|---|

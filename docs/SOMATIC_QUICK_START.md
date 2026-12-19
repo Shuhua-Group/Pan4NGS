@@ -1,6 +1,6 @@
 # Pan4NGS tumor-only quick start
 
-**Version:** 0.4.0-dev (development snapshot, 19 December 2026)
+**Version:** 0.3.0
 **Input:** paired-end short-read WGS, supplied as FASTQ or BAM/CRAM read sources
 **Coordinates:** CHM13v2.0
 

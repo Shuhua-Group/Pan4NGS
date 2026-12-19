@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "pipeline_version": "0.4.0-dev",
+  "pipeline_version": "0.3.0",
   "resource_name": "CHM13v2-anchored CPC2 pangenome resource set",
   "status": "resource_manifest_pending",
   "accession": null,

@@ -2,7 +2,7 @@
 
 Pan4NGS is a Nextflow DSL2 workflow for germline and tumor-only somatic variant analysis of human short-read whole genomes. It uses read k-mers to select haplotypes from the CHM13v2-anchored CPC2 pangenome and builds a personalized graph for each sample.
 
-**Version:** 0.4.0-dev development snapshot · **Platform:** Linux
+**Version:** 0.3.0 · **Platform:** Linux
 
 Choose a route below. Steps 1–5 walk through DeepVariant or PanGenie with one sample. For other routes, use the linked guide and its configuration template. All routes take paired reads from gzipped FASTQ or BAM/CRAM files.
 
@@ -350,7 +350,7 @@ python3 tests/check_input_modes.py --nextflow nextflow --output /tmp/pan4ngs-stu
 
 The integration-test output directory must not already exist. These commands cover unit/semantic checks and baseline germline routing; the [validation record](VALIDATION.md#reproduce-engineering-tests) lists the additional somatic and discovery checks. These checks use synthetic inputs and mock callers.
 
-The current development version is 0.4.0-dev. The archived 0.3.0 tag and DOI remain unchanged. Record the exact Git commit as well as the version; see the [change log](../CHANGELOG.md).
+Record both Pan4NGS 0.3.0 and the exact Git commit used for your run. The [change log](../CHANGELOG.md) lists updates to the main branch since the archived `v0.3.0` release.
 
 For reproducible analyses, save the source commit/tag, reference and container checksums, software versions, resource JSON, sample sheet, site configuration, launch command and execution reports.
 

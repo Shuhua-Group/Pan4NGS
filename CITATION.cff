@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use Pan4NGS, please cite this software and record the exact Git commit used."
 title: "Pan4NGS"
 type: software
-version: "0.4.0-dev"
+version: "0.3.0"
 url: "https://github.com/Shuhua-Group/Pan4NGS"
 authors:
   - name: "Pan4NGS contributors"

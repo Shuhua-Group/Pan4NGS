@@ -30,7 +30,9 @@ PanGenie uses read k-mers to genotype a phased panel derived from the personaliz
 
 ## Get started
 
-**Version 0.4.0-dev · development snapshot.** Use a Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17 and Python ≥3.9. Download the CHM13v2-based CPC2 graph from [CPC Phase II](https://pog.fudan.edu.cn/cpc/#/phaseii). You also need matching reference files, a haplotype index and the configured tools or container images. See the [resource guide](resources/README.md).
+**Pan4NGS 0.3.0**
+
+Use a Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17 and Python ≥3.9. Download the CHM13v2-based CPC2 graph from [CPC Phase II](https://pog.fudan.edu.cn/cpc/#/phaseii). You also need matching reference files, a haplotype index and the configured tools or container images. See the [resource guide](resources/README.md).
 
 ### 1. Get the pipeline
 
@@ -167,7 +169,7 @@ For troubleshooting and complete usage instructions, see the **[Pan4NGS user gui
 
 ## Citation
 
-For **0.4.0-dev**, report the exact Git commit used. The DOI below identifies **0.3.0** and covers the archived DeepVariant and PanGenie workflows only.
+Cite Pan4NGS **0.3.0** and report the exact Git commit used. The DOI below identifies the [archived release](https://github.com/Shuhua-Group/Pan4NGS/releases/tag/v0.3.0), which contains the DeepVariant and PanGenie workflows. For later additions on the main branch, include a link to the commit you used.
 
 > Pan4NGS contributors. (2026). *Pan4NGS* (version 0.3.0). Zenodo. [https://doi.org/10.5281/zenodo.25198909](https://doi.org/10.5281/zenodo.25198909)
 

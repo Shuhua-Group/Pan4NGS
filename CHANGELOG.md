@@ -1,15 +1,19 @@
 # Changelog
 
-Current behavior is defined by the latest entries and the user guides. Earlier development entries below preserve superseded implementations for provenance. The archived v0.3.0 tag and DOI remain unchanged.
+## 0.3.0 — updates on the main branch
 
-## 0.4.0-dev — launch parameters and resource handling
+Pan4NGS remains at version 0.3.0. The entries below describe changes since the archived `v0.3.0` release. Record the Git commit to identify the code used for a run. The [archived release](https://github.com/Shuhua-Group/Pan4NGS/releases/tag/v0.3.0) and its [Zenodo DOI](https://doi.org/10.5281/zenodo.25198909) remain unchanged.
+
+The latest entries and user guides describe the current workflow. Earlier entries document superseded implementations.
+
+### Launch parameters and resource handling
 
 - Reject unknown workflow options and require `--analysis_type somatic` when a case sheet is supplied.
 - Keep resources with the same filename in separate staging directories.
 - Support a local GATK3 JAR and Java executable as an alternative to the GATK3 image. Include these files in resource checks.
 - Document the launch parameters, per-branch results and workflow checks.
 
-## 0.4.0-dev — input validation and caller checks
+### Input validation and caller checks
 
 - Reject empty or malformed input sheets and repeated FASTQ paths within a sample. Stage lanes separately so that files with identical names retain their order.
 - Preserve read names, read groups and non-coordinate fields during contig renaming. Use the sample ID for the read group and remove the fixed platform label.
@@ -17,13 +21,13 @@ Current behavior is defined by the latest entries and the user guides. Earlier d
 - Check each tumor VCF against its expected case and sample before gathering. Restrict contamination pileups and filtering to the chromosome being analyzed. Publish duplicate metrics and provenance.
 - Add Nextflow command tests and document the scope of personalized graph analysis, tumor-only results and resource verification.
 
-## 0.4.0-dev — workflow and documentation synchronization
+### Workflow and documentation synchronization
 
 - Redraw the overview with shared preparation above three green/blue/purple analysis towers; separate PanGenie graph input from alignment-based callers and show somatic small-variant/SV routes in parallel.
 - Synchronize the homepage and user guides with all current analysis choices, resource templates, run commands and native output paths. Remove internal step codes from the somatic quick start.
 - Clarify that Giraffe is used by every alignment-based route, while PanGenie consumes the personal graph and paired reads directly. No pipeline logic or version change.
 
-## 0.4.0-dev — personal-graph and source-route correction, 19 December 2026
+### Personal-graph and source-route correction, 19 December 2026
 
 - Supersede the earlier full-graph tumor-only implementation: restore per-sample KMC/KFF, CPC2 haplotype sampling and Giraffe, following the project owner's supplied array workflow.
 - Share the existing germline SURJECT process for somatic SNV/Indel; restore steps 160 (per-chromosome left alignment), 161 (GATK MarkDuplicates) and 190 (per-chromosome tumor-only Mutect2; no ABRA2 input).
@@ -31,7 +35,7 @@ Current behavior is defined by the latest entries and the user guides. Earlier d
 - Keep Manta on an SV-aware projection/evidence path from the same personal graph; no left alignment or ABRA2 there.
 - Reorder towers: SV green, germline SNV/Indel blue, somatic purple; retain common graph/mapping stages. No change to the archived v0.3.0 tag/DOI.
 
-## 0.4.0-dev — germline discovery and tumor-only scope, 19 December 2026 (graph policy superseded)
+### Germline discovery and tumor-only scope, 19 December 2026 (graph policy superseded)
 
 - Restrict the current somatic entry point to tumor-only; use the full CPC2 graph, reject normal assignments before work, and remove KMC/haplotype resource requirements. Earlier paired prototypes are superseded.
 - Add optional germline `sv_calling` (Manta), `cnv` (CNVnator), `str` (ExpansionHunter) and combined `discovery` branches.
@@ -39,7 +43,7 @@ Current behavior is defined by the latest entries and the user guides. Earlier d
 - Require explicit autosomal CNV bins/contigs and a CHM13 repeat catalog with reference/catalog identity metadata. Preserve separate native outputs and per-caller provenance.
 - Update the workflow overview, branch guides, resource preflight and engineering tests. No new production/biological accuracy claim or archive DOI; v0.3.0 stays frozen.
 
-## 0.4.0-dev — somatic development extension, 18 December 2026 (graph and paired-mode policy superseded)
+### Somatic development extension, 18 December 2026 (graph and paired-mode policy superseded)
 
 - Add opt-in `--analysis_type somatic`, `--pairs`, Mutect2 SNV/Indel and Manta SV workflows for matched and tumor-only samples.
 - Use a normal-derived shared graph for matched pairs and the full configured graph for tumor-only samples.
