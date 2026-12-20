@@ -1,60 +1,63 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1370" viewBox="0 0 1800 1370" role="img" aria-labelledby="title desc">
-<title id="title">Pan4NGS workflow</title><desc id="desc">Shared sample-specific CPC2 graph construction and graph alignment, followed by SV/CNV/STR, germline SNV/Indel, or somatic analysis. PanGenie takes personal GBZ and paired reads directly. SV-aware alignments preserve supplementary evidence. Somatic SNV preparation uses left alignment and GATK duplicate marking before Mutect2.</desc>
+<title id="title">Pan4NGS germline and somatic workflows</title>
+<desc id="desc">All routes prepare paired reads, count k-mers and build a personal graph. PanGenie uses the phased graph panel and paired reads without alignment. All other callers use projected CHM13v2 alignments. The two germline columns cover SV, CNV and STR analysis on the left and DeepVariant SNV and indel calling in the middle. The tumor-only somatic column on the right uses Mutect2 for SNVs and indels or Manta for unscored SV candidates.</desc>
 <rect width="100%" height="100%" fill="white"/>
-<rect x="40" y="130" width="1720" height="205" rx="18" fill="#f5f7fa" stroke="#edf1f5"/>
-<rect x="60" y="160" width="280" height="105" rx="13" fill="white" stroke="#d6e0e8"/>
-<text x="200.0" y="182.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="23" font-weight="700" fill="#253b4d">Read sources</text>
-<text x="200.0" y="212.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">Paired FASTQ</text>
-<text x="200.0" y="242.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">or GRCh38 BAM / CRAM</text>
-<rect x="380" y="160" width="280" height="105" rx="13" fill="white" stroke="#d6e0e8"/>
-<text x="520.0" y="182.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="23" font-weight="700" fill="#253b4d">Prepare paired reads</text>
-<text x="520.0" y="212.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">Merge and compress</text>
-<text x="520.0" y="242.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">Split read chunks</text>
-<rect x="700" y="160" width="280" height="105" rx="13" fill="white" stroke="#d6e0e8"/>
-<text x="840.0" y="182.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="23" font-weight="700" fill="#253b4d">Count read k-mers</text>
-<text x="840.0" y="212.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">KMC → KFF</text>
-<text x="840.0" y="242.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">Default k = 29</text>
-<rect x="1020" y="160" width="340" height="105" rx="13" fill="white" stroke="#d6e0e8"/>
-<text x="1190.0" y="182.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#253b4d">Build personal graph</text>
-<text x="1190.0" y="212.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#526779">vg haplotypes</text>
-<text x="1190.0" y="242.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#526779">Personalized CPC2 GBZ</text>
-<rect x="1400" y="160" width="340" height="105" rx="13" fill="white" stroke="#d6e0e8"/>
-<text x="1570.0" y="182.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#253b4d">Map and project reads</text>
-<text x="1570.0" y="212.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#526779">Giraffe → surject</text>
-<text x="1570.0" y="242.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#526779">CHM13v2 alignments</text>
-<polyline points="340,212 380,212" fill="none" stroke="#8294a3" stroke-width="2" stroke-linejoin="round"/>
-<polygon points="380,212 371,207 371,217" fill="#8294a3"/>
-<polyline points="660,212 700,212" fill="none" stroke="#8294a3" stroke-width="2" stroke-linejoin="round"/>
-<polygon points="700,212 691,207 691,217" fill="#8294a3"/>
-<polyline points="980,212 1020,212" fill="none" stroke="#8294a3" stroke-width="2" stroke-linejoin="round"/>
-<polygon points="1020,212 1011,207 1011,217" fill="#8294a3"/>
-<polyline points="1360,212 1400,212" fill="none" stroke="#8294a3" stroke-width="2" stroke-linejoin="round"/>
-<polygon points="1400,212 1391,207 1391,217" fill="#8294a3"/>
-<rect x="1020" y="30" width="340" height="85" rx="13" fill="#fff8e9" stroke="#e6d7ac"/>
-<text x="1190.0" y="57.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#253b4d">CPC2 · CHM13v2</text>
-<text x="1190.0" y="87.5" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#526779">GBZ + haplotype index</text>
-<polyline points="1190,115 1190,160" fill="none" stroke="#b29a61" stroke-width="2" stroke-linejoin="round"/>
-<polygon points="1190,160 1185,151 1195,151" fill="#b29a61"/>
-<text x="900" y="302" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="23" font-weight="400" fill="#526779">Shared outputs: personal GBZ · paired reads · projected alignments</text>
-<polyline points="900,335 900,365 310,365" fill="none" stroke="#8294a3" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="900,365 1490,365" fill="none" stroke="#8294a3" stroke-width="2" stroke-linejoin="round"/>
-<polyline points="310,365 310,410" fill="none" stroke="#287f68" stroke-width="2" stroke-linejoin="round"/>
-<polygon points="310,410 305,401 315,401" fill="#287f68"/>
-<polyline points="900,365 900,410" fill="none" stroke="#356eaa" stroke-width="2" stroke-linejoin="round"/>
-<polygon points="900,410 895,401 905,401" fill="#356eaa"/>
-<polyline points="1490,365 1490,410" fill="none" stroke="#7953a1" stroke-width="2" stroke-linejoin="round"/>
-<polygon points="1490,410 1485,401 1495,401" fill="#7953a1"/>
-<rect x="40" y="410" width="540" height="915" rx="20" fill="#f3f9f6" stroke="#f3f9f6"/>
-<text x="310" y="451" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="30" font-weight="700" fill="#287f68">SV / CNV / STR</text>
-<text x="310" y="485" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">Graph genotyping + alignment-based discovery</text>
-<rect x="630" y="410" width="540" height="915" rx="20" fill="#f3f7fc" stroke="#f3f7fc"/>
-<text x="900" y="451" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="30" font-weight="700" fill="#356eaa">Germline SNV / Indel</text>
-<text x="900" y="485" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">DeepVariant calling</text>
-<rect x="1220" y="410" width="540" height="915" rx="20" fill="#f8f4fc" stroke="#f8f4fc"/>
-<text x="1490" y="451" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="30" font-weight="700" fill="#7953a1">Somatic</text>
-<text x="1490" y="485" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">SNV / Indel calling + SV candidates</text>
+<rect x="40" y="30" width="1720" height="146" rx="18" fill="#f5f7fa" stroke="#edf1f5"/>
+<rect x="60" y="50" width="280" height="106" rx="13" fill="white" stroke="#d6e0e8"/>
+<text x="200.0" y="73.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="23" font-weight="700" fill="#253b4d">Read sources</text>
+<text x="200.0" y="103.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">Paired FASTQ</text>
+<text x="200.0" y="133.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">or GRCh38 BAM / CRAM</text>
+<rect x="380" y="50" width="280" height="106" rx="13" fill="white" stroke="#d6e0e8"/>
+<text x="520.0" y="73.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="23" font-weight="700" fill="#253b4d">Prepare paired reads</text>
+<text x="520.0" y="103.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">Merge and compress</text>
+<text x="520.0" y="133.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">Split read chunks</text>
+<rect x="700" y="50" width="280" height="106" rx="13" fill="white" stroke="#d6e0e8"/>
+<text x="840.0" y="73.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="23" font-weight="700" fill="#253b4d">Count read k-mers</text>
+<text x="840.0" y="103.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">KMC → KFF</text>
+<text x="840.0" y="133.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">Default k = 29</text>
+<rect x="1020" y="50" width="340" height="106" rx="13" fill="white" stroke="#d6e0e8"/>
+<text x="1190.0" y="73.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#253b4d">Build a personal graph</text>
+<text x="1190.0" y="103.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#526779">vg haplotypes</text>
+<text x="1190.0" y="133.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#526779">Personalized CPC2 GBZ</text>
+<rect x="1400" y="50" width="340" height="106" rx="13" fill="#fff8e9" stroke="#e6d7ac"/>
+<text x="1570.0" y="88.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#253b4d">CPC2 · CHM13v2</text>
+<text x="1570.0" y="118.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#526779">GBZ + haplotype index</text>
+<polyline points="340,103 380,103" fill="none" stroke="#8294a3" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="380,103 371,98 371,108" fill="#8294a3"/>
+<polyline points="660,103 700,103" fill="none" stroke="#8294a3" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="700,103 691,98 691,108" fill="#8294a3"/>
+<polyline points="980,103 1020,103" fill="none" stroke="#8294a3" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="1020,103 1011,98 1011,108" fill="#8294a3"/>
+<polyline points="1400,103 1360,103" fill="none" stroke="#b29a61" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="1360,103 1369,98 1369,108" fill="#b29a61"/>
+<polyline points="1190,156 1190,195" fill="none" stroke="#8294a3" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="1190,195 310,195 310,220" fill="none" stroke="#287f68" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="310,220 305,211 315,211" fill="#287f68"/>
+<polyline points="1190,195 1190,220" fill="none" stroke="#8294a3" stroke-width="2" stroke-linejoin="round"/>
+<polygon points="1190,220 1185,211 1195,211" fill="#8294a3"/>
+<rect x="40" y="220" width="540" height="88" rx="13" fill="#f3f9f6" stroke="#c6ded2"/>
+<text x="310.0" y="249.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#287f68">Build a phased panel for PanGenie</text>
+<text x="310.0" y="279.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="23" font-weight="400" fill="#526779">vg deconstruct · No read alignment</text>
+<rect x="630" y="220" width="1130" height="88" rx="13" fill="#f5f7fa" stroke="#d6e0e8"/>
+<text x="1195.0" y="249.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#253b4d">Map and project reads for all other callers</text>
+<text x="1195.0" y="279.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="23" font-weight="400" fill="#526779">Giraffe → vg surject → CHM13v2 alignments</text>
+<text x="605.0" y="355" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="36" font-weight="700" fill="#253b4d">Germline</text>
+<polyline points="40,355 501.0,355" fill="none" stroke="#8baab7" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="709.0,355 1170,355" fill="none" stroke="#8baab7" stroke-width="3" stroke-linejoin="round"/>
+<text x="1490.0" y="355" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="36" font-weight="700" fill="#7953a1">Somatic</text>
+<polyline points="1220,355 1394.0,355" fill="none" stroke="#baa5d0" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="1586.0,355 1760,355" fill="none" stroke="#baa5d0" stroke-width="3" stroke-linejoin="round"/>
+<rect x="40" y="400" width="540" height="925" rx="20" fill="#f3f9f6" stroke="#f3f9f6"/>
+<text x="310" y="445" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="30" font-weight="700" fill="#287f68">SV / CNV / STR</text>
+<text x="310" y="480" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">Panel genotyping and alignment-based analysis</text>
+<rect x="630" y="400" width="540" height="925" rx="20" fill="#f3f7fc" stroke="#f3f7fc"/>
+<text x="900" y="445" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="30" font-weight="700" fill="#356eaa">SNV / Indel</text>
+<text x="900" y="480" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">DeepVariant calling</text>
+<rect x="1220" y="400" width="540" height="925" rx="20" fill="#f8f4fc" stroke="#f8f4fc"/>
+<text x="1490" y="445" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="30" font-weight="700" fill="#7953a1">SNV / Indel / SV</text>
+<text x="1490" y="480" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#526779">Tumor-only SNV/indel calls and SV candidates</text>
 <rect x="80" y="520" width="460" height="40" rx="20" fill="#e1f0e8" stroke="#e1f0e8"/>
-<text x="310.0" y="540" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#287f68">Personal GBZ + paired reads</text>
+<text x="310.0" y="540" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#287f68">Phased panel + paired reads</text>
 <polyline points="310,560 310,585" fill="none" stroke="#287f68" stroke-width="2" stroke-linejoin="round"/>
 <polygon points="310,585 305,576 315,576" fill="#287f68"/>
 <rect x="80" y="585" width="460" height="95" rx="13" fill="white" stroke="#c6ded2"/>
@@ -69,7 +72,7 @@
 <text x="310.0" y="825.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#287f68">Prepare SV evidence BAM</text>
 <text x="310.0" y="855.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#526779">Retain supplementary / SA evidence</text>
 <text x="310.0" y="885.0" text-anchor="middle" dominant-baseline="central" font-family="Arial, sans-serif" font-size="22" font-weight="400" fill="#526779">Repair mates · sort · mark duplicates</text>
-<polyline points="310,905 310,925 65,925 65,1230" fill="none" stroke="#287f68" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="310,905 310,925 65,925 65,1215" fill="none" stroke="#287f68" stroke-width="2" stroke-linejoin="round"/>
 <polyline points="65,995 80,995" fill="none" stroke="#287f68" stroke-width="2" stroke-linejoin="round"/>
 <polygon points="80,995 71,990 71,1000" fill="#287f68"/>
 <rect x="80" y="955" width="460" height="80" rx="13" fill="#e6f2eb" stroke="#c6ded2"/>

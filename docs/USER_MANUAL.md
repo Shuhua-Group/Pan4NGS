@@ -267,7 +267,7 @@ Put the absolute paths to these two files into the FASTQ sample sheet in step 3.
 
 ## Workflow and additional settings
 
-![Pan4NGS workflow](images/pan4ngs-workflow.svg)
+![Pan4NGS workflow with two germline columns (SV/CNV/STR and SNV/indel) and one tumor-only somatic column (SNV/indel and SV candidates)](images/pan4ngs-workflow.svg)
 
 Each run follows one selected route. The `discovery` option runs Manta, CNVnator and ExpansionHunter in parallel after preparing their shared evidence BAM.
 

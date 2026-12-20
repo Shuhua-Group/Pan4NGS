@@ -2,7 +2,7 @@
 
 Pan4NGS is a Nextflow DSL2 workflow for germline and somatic variant analysis of human short-read whole genomes. It uses read k-mers to select haplotypes from the CHM13v2-anchored CPC2 pangenome and builds a personalized graph for each sample.
 
-![Pan4NGS workflow](docs/images/pan4ngs-workflow.svg)
+![Pan4NGS workflow with two germline columns (SV/CNV/STR and SNV/indel) and one tumor-only somatic column (SNV/indel and SV candidates)](docs/images/pan4ngs-workflow.svg)
 
 ## Choose an analysis
 

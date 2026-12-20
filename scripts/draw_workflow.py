@@ -7,7 +7,14 @@ ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'docs/images';OUT.mkdir(parents=True,exist_ok=True)
 W,H,SCALE=1800,1370,2
 im=Image.new('RGB',(W*SCALE,H*SCALE),'white');d=ImageDraw.Draw(im)
-svg=[f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="title desc">', '<title id="title">Pan4NGS workflow</title><desc id="desc">Shared sample-specific CPC2 graph construction and graph alignment, followed by SV/CNV/STR, germline SNV/Indel, or somatic analysis. PanGenie takes personal GBZ and paired reads directly. SV-aware alignments preserve supplementary evidence. Somatic SNV preparation uses left alignment and GATK duplicate marking before Mutect2.</desc>','<rect width="100%" height="100%" fill="white"/>']
+svg=[f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-labelledby="title desc">',
+     '<title id="title">Pan4NGS germline and somatic workflows</title>',
+     '<desc id="desc">All routes prepare paired reads, count k-mers and build a personal graph. '
+     'PanGenie uses the phased graph panel and paired reads without alignment. '
+     'All other callers use projected CHM13v2 alignments. '
+     'The two germline columns cover SV, CNV and STR analysis on the left and DeepVariant SNV and indel calling in the middle. '
+     'The tumor-only somatic column on the right uses Mutect2 for SNVs and indels or Manta for unscored SV candidates.</desc>',
+     '<rect width="100%" height="100%" fill="white"/>']
 fonts={};fontdir=Path('/System/Library/Fonts/Supplemental')
 INK='#253b4d';MUTED='#526779';BLUE='#356eaa';GREEN='#287f68';PURPLE='#7953a1'
 def text(x,y,s,size=23,color=INK,bold=False,anchor='middle'):
@@ -44,33 +51,49 @@ def arrow(points,color='#8294a3'):
 
 def pill(x,y,w,label,color,fill):
  rect(x,y,w,40,fill,fill,radius=20)
- assert text(x+w/2,y+20,label,21,color)<=w-20,label
+ width=text(x+w/2,y+20,label,21,color)
+ assert width<=w-20,label
 
 def panel(x,title,subtitle,color,fill):
- rect(x,410,540,915,fill,fill,radius=20)
- text(x+270,451,title,30,color,True)
- text(x+270,485,subtitle,21,MUTED)
+ rect(x,400,540,925,fill,fill,radius=20)
+ title_width=text(x+270,445,title,30,color,True)
+ subtitle_width=text(x+270,480,subtitle,21,MUTED)
+ assert title_width<=500 and subtitle_width<=510,title
 
-# Common preparation stays horizontal; reference resources enter graph sampling.
-rect(40,130,1720,205,'#f5f7fa','#edf1f5',18)
-node(60,160,280,105,'Read sources',['Paired FASTQ','or GRCh38 BAM / CRAM'],size=23)
-node(380,160,280,105,'Prepare paired reads',['Merge and compress','Split read chunks'],size=23)
-node(700,160,280,105,'Count read k-mers',['KMC → KFF','Default k = 29'],size=23)
-node(1020,160,340,105,'Build personal graph',['vg haplotypes','Personalized CPC2 GBZ'],size=24)
-node(1400,160,340,105,'Map and project reads',['Giraffe → surject','CHM13v2 alignments'],size=24)
-for a,b in [(340,380),(660,700),(980,1020),(1360,1400)]:arrow([(a,212),(b,212)])
-node(1020,30,340,85,'CPC2 · CHM13v2',['GBZ + haplotype index'],fill='#fff8e9',stroke='#e6d7ac',size=24)
-arrow([(1190,115),(1190,160)],'#b29a61')
-text(900,302,'Shared outputs: personal GBZ · paired reads · projected alignments',23,MUTED)
-# The bus distributes the preparation outputs, not a single identical BAM.
-line([(900,335),(900,365),(310,365)]);line([(900,365),(1490,365)])
-for x,c in [(310,GREEN),(900,BLUE),(1490,PURPLE)]:arrow([(x,365),(x,410)],c)
-panel(40,'SV / CNV / STR','Graph genotyping + alignment-based discovery',GREEN,'#f3f9f6')
-panel(630,'Germline SNV / Indel','DeepVariant calling',BLUE,'#f3f7fc')
-panel(1220,'Somatic','SNV / Indel calling + SV candidates',PURPLE,'#f8f4fc')
+def group_header(x,width,label,color,rule):
+ centre=x+width/2
+ half=text(centre,355,label,36,color,True)/2+26
+ line([(x,355),(centre-half,355)],rule,3)
+ line([(centre+half,355),(x+width,355)],rule,3)
+
+# The shared route ends at HAP. The GBZ and haplotype index are inputs.
+rect(40,30,1720,146,'#f5f7fa','#edf1f5',18)
+node(60,50,280,106,'Read sources',['Paired FASTQ','or GRCh38 BAM / CRAM'],size=23)
+node(380,50,280,106,'Prepare paired reads',['Merge and compress','Split read chunks'],size=23)
+node(700,50,280,106,'Count read k-mers',['KMC → KFF','Default k = 29'],size=23)
+node(1020,50,340,106,'Build a personal graph',['vg haplotypes','Personalized CPC2 GBZ'],size=24)
+node(1400,50,340,106,'CPC2 · CHM13v2',['GBZ + haplotype index'],fill='#fff8e9',stroke='#e6d7ac',size=24)
+for a,b in [(340,380),(660,700),(980,1020)]:arrow([(a,103),(b,103)])
+arrow([(1400,103),(1360,103)],'#b29a61')
+
+# DECONSTRUCT receives the GBZ directly. Only the other routes require mapping.
+line([(1190,156),(1190,195)])
+arrow([(1190,195),(310,195),(310,220)],GREEN)
+arrow([(1190,195),(1190,220)])
+node(40,220,540,88,'Build a phased panel for PanGenie',
+     ['vg deconstruct · No read alignment'],GREEN,'#f3f9f6','#c6ded2',25)
+node(630,220,1130,88,'Map and project reads for all other callers',
+     ['Giraffe → vg surject → CHM13v2 alignments'],INK,'#f5f7fa','#d6e0e8',25)
+
+# Two analysis types, three columns. The input labels identify each route.
+group_header(40,1130,'Germline',INK,'#8baab7')
+group_header(1220,540,'Somatic',PURPLE,'#baa5d0')
+panel(40,'SV / CNV / STR','Panel genotyping and alignment-based analysis',GREEN,'#f3f9f6')
+panel(630,'SNV / Indel','DeepVariant calling',BLUE,'#f3f7fc')
+panel(1220,'SNV / Indel / SV','Tumor-only SNV/indel calls and SV candidates',PURPLE,'#f8f4fc')
 
 # SV tower: the graph route and the alignment route are visibly separate.
-pill(80,520,460,'Personal GBZ + paired reads',GREEN,'#e1f0e8')
+pill(80,520,460,'Phased panel + paired reads',GREEN,'#e1f0e8')
 arrow([(310,560),(310,585)],GREEN)
 node(80,585,460,95,'PanGenie',['Graph-panel SV / CNV genotypes'],GREEN,stroke='#c6ded2',size=25)
 line([(80,710),(540,710)],'#cddfd5',1)
@@ -78,12 +101,12 @@ pill(80,740,460,'CHM13v2 alignments',GREEN,'#e1f0e8')
 arrow([(310,780),(310,805)],GREEN)
 node(80,805,460,100,'Prepare SV evidence BAM',['Retain supplementary / SA evidence','Repair mates · sort · mark duplicates'],GREEN,stroke='#c6ded2',size=24)
 # A single short spine shows three parallel callers, never a sequential chain.
-line([(310,905),(310,925),(65,925),(65,1230)],GREEN)
+line([(310,905),(310,925),(65,925),(65,1215)],GREEN)
 for y,title,body in [(955,'Manta','Germline SV discovery'),(1065,'CNVnator','Autosomal read-depth CNV calls'),(1175,'ExpansionHunter','CHM13 catalog-based STR genotypes')]:
  arrow([(65,y+40),(80,y+40)],GREEN)
  node(80,y,460,80,title,[body],GREEN,fill='#e6f2eb',stroke='#c6ded2',size=25)
 
-# Germline tower: one direct vertical sequence.
+# Germline small variants use a separate alignment preparation path.
 pill(670,520,460,'CHM13v2 alignments',BLUE,'#e3ecf8')
 for y,title,body in [(585,'Prepare chromosome alignments','Sex routing · split · left-align'),(755,'ABRA2','Indel realignment'),(925,'DeepVariant','Call SNVs and indels')]:
  node(670,y,460,100,title,[body],BLUE,stroke='#cad9ed',size=25)
