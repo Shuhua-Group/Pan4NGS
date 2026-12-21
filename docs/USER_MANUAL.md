@@ -36,7 +36,7 @@ The default request is **24 CPUs and 160 GB RAM per task**. Confirm that your cl
 
 ## 1. Get Pan4NGS
 
-For the complete Pan4NGS 0.3.0 workflow, use the [Zenodo archive](https://doi.org/10.5281/zenodo.25198909) (commit [`9d2448e`](https://github.com/Shuhua-Group/Pan4NGS/tree/9d2448e3cf41ffbe021bf860ca0462ce5ad0e741)) or clone `main` as shown below. The GitHub tag `v0.3.0` predates the germline discovery and somatic workflows.
+Clone the repository or download [Pan4NGS 0.3.0 from Zenodo](https://doi.org/10.5281/zenodo.25198909).
 
 ```bash
 git clone https://github.com/Shuhua-Group/Pan4NGS.git
@@ -44,11 +44,7 @@ cd Pan4NGS
 chmod +x bin/pan4ngs-* bin/run-snv-indel bin/run-sv
 ```
 
-To use the exact Zenodo snapshot in a fresh clone, run `git checkout --detach 9d2448e3cf41ffbe021bf860ca0462ce5ad0e741`. Run `git rev-parse HEAD` to record the commit you use.
-
-If you downloaded the ZIP, extract it, enter the directory containing `main.nf` and run the `chmod` command above. Record the DOI and commit `9d2448e` with your results.
-
-Run the remaining commands from the directory containing `main.nf`.
+If you downloaded the ZIP, extract it and run the `chmod` command above in the directory containing `main.nf`. Run the remaining commands from that directory.
 
 Check the programs available on the machine where you launch the workflow:
 
@@ -257,7 +253,7 @@ Fix the reported problem, then rerun the same launch command with `-resume`, kee
 | Slurm job rejected or pending | Check partition, account, CPU/memory limits and available capacity. |
 | Task failed or was killed | Read `.nextflow.log` and the failed task's `.command.err` / `.command.log` in the work directory; check memory and disk space. |
 
-When asking for help, include your Pan4NGS commit/tag, launch command, software versions and relevant error text. Remove private sample identifiers and credentials before sharing logs.
+When asking for help, include your Pan4NGS version, launch command, software versions and relevant error text. Remove private sample identifiers and credentials before sharing logs.
 
 ## Optional: use public HG002 reads
 
@@ -314,7 +310,7 @@ The germline DeepVariant branch derives a routing label from mapped chrX/chrY re
 
 The male route calls chrX and chrY with DeepVariant haploid-contig and CHM13v2 PAR settings. Final concatenation preserves DeepVariant GT and likelihood fields, including PAR calls; it does not rewrite genotype strings. The female route calls diploid chrX and omits chrY. All expected chromosome VCFs must be present and nonempty; a missing or zero-read expected chromosome stops the run. The final completeness JSON records the configured expected and observed set.
 
-PanGenie is a diploid genotyper. Interpretation of chrX/chrY/chrM and CNV dosage has not been qualified for the pending resource set. The legacy configured contig list is retained; inspect actual panel/output ploidy before interpreting those contigs. Panel QC JSON records sampled panel samples, per-contig record counts, alternate-allele counts and unvalidated ploidy contigs. Structural checks reject symbolic, overlapping, unsorted or unphased nonmissing records before PanGenie. chrM in the DeepVariant branch is retained for compatibility but is not a validated mitochondrial/heteroplasmy workflow.
+PanGenie is a diploid genotyper. Interpretation of chrX/chrY/chrM and CNV dosage has not been qualified for the pending resource set. Check the ploidy in the panel and output files before interpreting those contigs. Panel QC JSON records sampled panel samples, per-contig record counts, alternate-allele counts and unvalidated ploidy contigs. Structural checks reject symbolic, overlapping, unsorted or unphased nonmissing records before PanGenie. chrM in the DeepVariant branch is retained for compatibility but is not a validated mitochondrial/heteroplasmy workflow.
 
 </details>
 
@@ -356,9 +352,7 @@ python3 tests/check_input_modes.py --nextflow nextflow --output /tmp/pan4ngs-stu
 
 The integration-test output directory must not already exist. These commands cover unit/semantic checks and baseline germline routing; the [validation record](VALIDATION.md#reproduce-engineering-tests) lists the additional somatic and discovery checks. These checks use synthetic inputs and mock callers.
 
-Record Pan4NGS 0.3.0 and the exact Git commit for each run. The [change log](../CHANGELOG.md) identifies the source snapshots.
-
-For reproducible analyses, save the reference and container checksums, software versions, resource JSON, sample sheet, site configuration, launch command and execution reports.
+For reproducible analyses, record the [Zenodo DOI](https://doi.org/10.5281/zenodo.25198909) for a ZIP download or the output of `git rev-parse HEAD` for a Git clone. Save the reference and container checksums, software versions, resource JSON, sample sheet, site configuration, launch command and execution reports.
 
 </details>
 

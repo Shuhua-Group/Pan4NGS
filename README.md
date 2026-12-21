@@ -36,7 +36,7 @@ Use a Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17 and Pytho
 
 ### 1. Get the pipeline
 
-For the complete Pan4NGS 0.3.0 workflow, use the [Zenodo archive](https://doi.org/10.5281/zenodo.25198909) (commit [`9d2448e`](https://github.com/Shuhua-Group/Pan4NGS/tree/9d2448e3cf41ffbe021bf860ca0462ce5ad0e741)) or clone `main` as shown below. The GitHub tag `v0.3.0` predates the germline discovery and somatic workflows.
+Clone the repository or download [Pan4NGS 0.3.0 from Zenodo](https://doi.org/10.5281/zenodo.25198909).
 
 ```bash
 git clone https://github.com/Shuhua-Group/Pan4NGS.git
@@ -165,13 +165,11 @@ Mutect2 retains the full filtered callset and a chromosome status report. Its fi
 
 The PanGenie VCF can also contain SNVs and indels. Check panel membership before combining samples. An allele absent from a sample’s panel was never tested. A panel genotype does not establish absolute copy number.
 
-For reproducibility, save the Git commit, resource lock, input sheets, launch command and reports under `<outdir>/pipeline_info/`. Keep `work/` and the Nextflow cache for `-resume`. Combined FASTQs and chunks link to work storage. See [workflow checks](docs/VALIDATION.md) for test commands and environment requirements.
+For reproducibility, save the Zenodo DOI or Git commit, resource lock, input sheets, launch command and reports under `<outdir>/pipeline_info/`. Keep `work/` and the Nextflow cache for `-resume`. Combined FASTQs and chunks link to work storage. See [workflow checks](docs/VALIDATION.md) for test commands and environment requirements.
 
 For troubleshooting and complete usage instructions, see the **[Pan4NGS user guide](docs/USER_MANUAL.md)**.
 
 ## Citation
-
-Cite the software and report the exact Git commit used for your analysis. The Zenodo ZIP corresponds to commit [`9d2448e`](https://github.com/Shuhua-Group/Pan4NGS/tree/9d2448e3cf41ffbe021bf860ca0462ce5ad0e741).
 
 > Pan4NGS contributors. (2026). *Pan4NGS: A pangenome-guided framework for germline and somatic variant analysis from short-read whole-genome sequencing* (version 0.3.0). Zenodo. [https://doi.org/10.5281/zenodo.25198909](https://doi.org/10.5281/zenodo.25198909)
 
