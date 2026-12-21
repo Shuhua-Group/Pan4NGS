@@ -2,7 +2,12 @@
 
 ## 0.3.0 — updates on the main branch
 
-Pan4NGS remains at version 0.3.0. The entries below describe changes since the archived `v0.3.0` release. Record the Git commit to identify the code used for a run. The [archived release](https://github.com/Shuhua-Group/Pan4NGS/releases/tag/v0.3.0) and its [Zenodo DOI](https://doi.org/10.5281/zenodo.25198909) remain unchanged.
+### Source snapshots
+
+- The [Zenodo archive](https://doi.org/10.5281/zenodo.25198909) contains commit [`9d2448e`](https://github.com/Shuhua-Group/Pan4NGS/tree/9d2448e3cf41ffbe021bf860ca0462ce5ad0e741), including the germline discovery and somatic workflows.
+- The [GitHub release](https://github.com/Shuhua-Group/Pan4NGS/releases/tag/v0.3.0) has automatically generated source archives from the earlier tag `v0.3.0` at commit [`9f9a902`](https://github.com/Shuhua-Group/Pan4NGS/tree/9f9a90210ad440460f30beec3ac33ad200fad5b2). These include the DeepVariant and PanGenie workflows only.
+
+Both snapshots use version 0.3.0. Record the exact commit for each run.
 
 The latest entries and user guides describe the current workflow. Earlier entries document superseded implementations.
 
@@ -33,7 +38,7 @@ The latest entries and user guides describe the current workflow. Earlier entrie
 - Share the existing germline SURJECT process for somatic SNV/Indel; restore steps 160 (per-chromosome left alignment), 161 (GATK MarkDuplicates) and 190 (per-chromosome tumor-only Mutect2; no ABRA2 input).
 - Retain both native filtered and final selected VCFs, with explicit chromosome completion/zero-read accounting; protect all chromosome-to-case assignments.
 - Keep Manta on an SV-aware projection/evidence path from the same personal graph; no left alignment or ABRA2 there.
-- Reorder towers: SV green, germline SNV/Indel blue, somatic purple; retain common graph/mapping stages. No change to the archived v0.3.0 tag/DOI.
+- Reorder towers: SV green, germline SNV/Indel blue, somatic purple; retain common graph/mapping stages. The Git tag `v0.3.0` remains at `9f9a902`.
 
 ### Germline discovery and tumor-only scope, 19 December 2026 (graph policy superseded)
 
@@ -41,7 +46,7 @@ The latest entries and user guides describe the current workflow. Earlier entrie
 - Add optional germline `sv_calling` (Manta), `cnv` (CNVnator), `str` (ExpansionHunter) and combined `discovery` branches.
 - Prepare separate evidence BAMs with supplementary alignments and duplicate marking; retain the existing germline DeepVariant and PanGenie paths.
 - Require explicit autosomal CNV bins/contigs and a CHM13 repeat catalog with reference/catalog identity metadata. Preserve separate native outputs and per-caller provenance.
-- Update the workflow overview, branch guides, resource preflight and engineering tests. No new production/biological accuracy claim or archive DOI; v0.3.0 stays frozen.
+- Update the workflow overview, branch guides, resource preflight and engineering tests. These engineering checks do not establish biological accuracy.
 
 ### Somatic development extension, 18 December 2026 (graph and paired-mode policy superseded)
 

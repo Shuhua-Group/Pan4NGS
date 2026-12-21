@@ -36,13 +36,19 @@ The default request is **24 CPUs and 160 GB RAM per task**. Confirm that your cl
 
 ## 1. Get Pan4NGS
 
+For the complete Pan4NGS 0.3.0 workflow, use the [Zenodo archive](https://doi.org/10.5281/zenodo.25198909) (commit [`9d2448e`](https://github.com/Shuhua-Group/Pan4NGS/tree/9d2448e3cf41ffbe021bf860ca0462ce5ad0e741)) or clone `main` as shown below. The GitHub tag `v0.3.0` predates the germline discovery and somatic workflows.
+
 ```bash
 git clone https://github.com/Shuhua-Group/Pan4NGS.git
 cd Pan4NGS
 chmod +x bin/pan4ngs-* bin/run-snv-indel bin/run-sv
 ```
 
-Run the remaining commands from this directory.
+To use the exact Zenodo snapshot in a fresh clone, run `git checkout --detach 9d2448e3cf41ffbe021bf860ca0462ce5ad0e741`. Run `git rev-parse HEAD` to record the commit you use.
+
+If you downloaded the ZIP, extract it, enter the directory containing `main.nf` and run the `chmod` command above. Record the DOI and commit `9d2448e` with your results.
+
+Run the remaining commands from the directory containing `main.nf`.
 
 Check the programs available on the machine where you launch the workflow:
 
@@ -350,9 +356,9 @@ python3 tests/check_input_modes.py --nextflow nextflow --output /tmp/pan4ngs-stu
 
 The integration-test output directory must not already exist. These commands cover unit/semantic checks and baseline germline routing; the [validation record](VALIDATION.md#reproduce-engineering-tests) lists the additional somatic and discovery checks. These checks use synthetic inputs and mock callers.
 
-Record both Pan4NGS 0.3.0 and the exact Git commit used for your run. The [change log](../CHANGELOG.md) lists updates to the main branch since the archived `v0.3.0` release.
+Record Pan4NGS 0.3.0 and the exact Git commit for each run. The [change log](../CHANGELOG.md) identifies the source snapshots.
 
-For reproducible analyses, save the source commit/tag, reference and container checksums, software versions, resource JSON, sample sheet, site configuration, launch command and execution reports.
+For reproducible analyses, save the reference and container checksums, software versions, resource JSON, sample sheet, site configuration, launch command and execution reports.
 
 </details>
 

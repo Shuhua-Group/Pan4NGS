@@ -36,6 +36,8 @@ Use a Linux server or Slurm cluster with Nextflow ≥24.10, Java ≥17 and Pytho
 
 ### 1. Get the pipeline
 
+For the complete Pan4NGS 0.3.0 workflow, use the [Zenodo archive](https://doi.org/10.5281/zenodo.25198909) (commit [`9d2448e`](https://github.com/Shuhua-Group/Pan4NGS/tree/9d2448e3cf41ffbe021bf860ca0462ce5ad0e741)) or clone `main` as shown below. The GitHub tag `v0.3.0` predates the germline discovery and somatic workflows.
+
 ```bash
 git clone https://github.com/Shuhua-Group/Pan4NGS.git
 cd Pan4NGS
@@ -169,9 +171,9 @@ For troubleshooting and complete usage instructions, see the **[Pan4NGS user gui
 
 ## Citation
 
-Cite Pan4NGS **0.3.0** and report the exact Git commit used. The DOI below identifies the [archived release](https://github.com/Shuhua-Group/Pan4NGS/releases/tag/v0.3.0), which contains the DeepVariant and PanGenie workflows. For later additions on the main branch, include a link to the commit you used.
+Cite the software and report the exact Git commit used for your analysis. The Zenodo ZIP corresponds to commit [`9d2448e`](https://github.com/Shuhua-Group/Pan4NGS/tree/9d2448e3cf41ffbe021bf860ca0462ce5ad0e741).
 
-> Pan4NGS contributors. (2026). *Pan4NGS* (version 0.3.0). Zenodo. [https://doi.org/10.5281/zenodo.25198909](https://doi.org/10.5281/zenodo.25198909)
+> Pan4NGS contributors. (2026). *Pan4NGS: A pangenome-guided framework for germline and somatic variant analysis from short-read whole-genome sequencing* (version 0.3.0). Zenodo. [https://doi.org/10.5281/zenodo.25198909](https://doi.org/10.5281/zenodo.25198909)
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25198909.svg)](https://doi.org/10.5281/zenodo.25198909)
 
