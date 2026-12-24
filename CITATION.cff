@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use Pan4NGS, please cite this software and record the exact Git commit used."
+message: "Please cite the Pan4NGS preprint (bioRxiv, DOI 10.64898/2026.12.21.775863) and the software version you used. For runs from GitHub, also report the exact commit."
 title: "Pan4NGS: A pangenome-guided framework for germline and somatic variant analysis from short-read whole-genome sequencing"
 type: software
 version: "0.3.0"
@@ -9,3 +9,29 @@ authors:
   - name: "Pan4NGS contributors"
 repository-code: "https://github.com/Shuhua-Group/Pan4NGS"
 license: MIT
+references:
+  - type: article
+    title: "Pan4NGS: A pangenome-guided framework for germline and somatic variant analysis from short-read whole-genome sequencing"
+    authors:
+      - family-names: Chai
+        given-names: Yu
+      - family-names: Tang
+        given-names: Xia
+      - family-names: Yang
+        given-names: Ziyi
+      - family-names: Li
+        given-names: Songyang
+      - family-names: Zeng
+        given-names: Weishun
+      - family-names: Lu
+        given-names: Yan
+      - family-names: Xu
+        given-names: Shuhua
+      - name: "Chinese Pangenome Consortium (CPC)"
+    journal: bioRxiv
+    year: 2026
+    date-published: "2026-12-22"
+    version: "1"
+    status: preprint
+    doi: "10.64898/2026.12.21.775863"
+    url: "https://www.biorxiv.org/content/10.64898/2026.12.21.775863v1"

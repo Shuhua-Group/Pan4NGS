@@ -171,6 +171,14 @@ For troubleshooting and complete usage instructions, see the **[Pan4NGS user gui
 
 ## Citation
 
+If you use Pan4NGS, please cite the preprint and the software version you used. For runs from GitHub, also report the exact commit.
+
+**Preprint**
+
+> Chai, Y., Tang, X., Yang, Z., Li, S., Zeng, W., Lu, Y., Xu, S. & Chinese Pangenome Consortium (CPC). (2026). [Pan4NGS: A pangenome-guided framework for germline and somatic variant analysis from short-read whole-genome sequencing](https://www.biorxiv.org/content/10.64898/2026.12.21.775863v1). *bioRxiv*, version 1. DOI: 10.64898/2026.12.21.775863
+
+**Software**
+
 > Pan4NGS contributors. (2026). *Pan4NGS: A pangenome-guided framework for germline and somatic variant analysis from short-read whole-genome sequencing* (version 0.3.0). Zenodo. [https://doi.org/10.5281/zenodo.25198909](https://doi.org/10.5281/zenodo.25198909)
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25198909.svg)](https://doi.org/10.5281/zenodo.25198909)
